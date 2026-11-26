@@ -158,3 +158,30 @@ footer {
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+/*---PDF---*/
+/* Full storyboard PDF viewer */
+.pdf-full {
+  width: 100%;
+  height: 1000px;
+  margin-bottom: 40px;
+}
+
+.pdf-full iframe {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #ddd;
+}
+
+/* Fixed-height thesis PDF viewer */
+.pdf-fixed {
+  width: 100%;
+  height: 600px;
+  margin-bottom: 40px;
+}
+
+.pdf-fixed iframe {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #ddd;
+}

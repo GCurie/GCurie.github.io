@@ -23,7 +23,7 @@ class Spirit {
     return this.y > lineY;
   }
 
-  // ---------- Collision tests (the body -> object connection) ----------
+  //Collision
 
   //shockwave
   hitByCircle(cx, cy, cr) {
