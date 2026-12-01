@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab 09 — Curie Gupta</title>
+
+    <link rel="stylesheet" href="../../../../style.css" />
+    <link rel="stylesheet" href="style.css" />
+
+    <script src="https://cdn.jsdelivr.net/npm/ml5@1/dist/ml5.min.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="site-name" href="../../../../index.html">Curie Gupta</a>
+      <nav>
+        <a href="../../../../index.html">Home</a>
+        <a href="../../../index.html">Projects</a>
+      </nav>
+    </header>
+
+    <main>
+      <a class="back" href="../index.html">&larr; IAT 806</a>
+
+      <h1>Lab 09 — Fortune Teller</h1>
+      <p class="tagline">
+        Ask a question. The webcam looks around. The spirits answer.
+      </p>
+
+      <div id="fortune">
+        <input
+          id="key"
+          type="password"
+          placeholder="OpenRouter API key (sk-or-...)"
+        />
+
+        <video id="video" autoplay muted playsinline></video>
+
+        <input
+          id="question"
+          placeholder="Ask a question (will I pass my exam?)"
+        />
+        <button id="send">Send</button>
+
+        <pre id="output"></pre>
+      </div>
+
+      <h2>Notes</h2>
+      <p><b>How I ran it:</b> OpenRouter, Nemotron 3.5 Super VL</p>
+      <p><b>My prompt:</b></p>
+      <pre>
+You are a mysterious fortune teller.
+Someone asks you this question:
+(the question)
+Your crystal ball shows these things around them:
+(what the webcam sees, from ml5.js)
+Answer in exactly two lines.
+Line 1: a short, strange prophecy in two sentences. Mention one of the things you see.
+Line 2: only one CSS color name that is their lucky color, like tomato or skyblue. Nothing else on this line.
+      </pre>
+      <p>
+        I built a fortune teller where the model's answer changes the page- the
+        lucky color it picks becomes the background. What worked well was asking
+        for exactly two lines, because it made the answer easy to use in code,
+        and checking the color before using it kept the page from breaking. For
+        the bonus, I used ml5.js to look at the webcam and put what it sees into
+        the prompt, so the prophecy mentions things around me, which was funny
+        and a little unpredictable. I also tried WebLLM, and it was slower and
+        heavier to start on my device, while OpenRouter felt really easy to set
+        up and get going with.
+      </p>
+      <p>
+        <a
+          href="https://github.com/GCurie/GCurie.github.io/tree/main/projects/iat-806/lab-09"
+          >Github repo link</a
+        >
+      </p>
+    </main>
+
+    <footer>
+      <p><a href="../../index.html">&larr; Back to IAT 806</a></p>
+    </footer>
+
+    <script src="openrouter.js"></script>
+    <!-- <script src="ollama.js"></script> -->
+    <!-- <script type="module" src="webllm.js"></script> -->
+
+    <script src="fortune.js"></script>
+  </body>
+</html>
