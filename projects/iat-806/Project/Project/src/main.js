@@ -4,17 +4,19 @@ import { updateSpells } from "./spells.js";
 import { updateMoves, resetMoves } from "./moves.js";
 import { updateCat, updateAttack, pauseAttacks } from "./cat.js";
 import { updateProjectiles, updateRings } from "./projectiles.js";
-import { draw, drawMessage } from "./render.js";
+import { updateFx } from "./fx.js";
+import { initSounds, play } from "./sounds.js";
+import { draw, drawMessage, drawTitle } from "./render.js";
+
+window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "d") s.debug = !s.debug; });
 
 function updateEndStates(now) {
   if (cat.health <= 0) {
     if (!s.restoredAt) s.restoredAt = now;
-    if (now - s.restoredAt > 4000) {
-      cat.health = 100; s.restoredAt = null; s.projectiles = [];
-    }
+    if (now - s.restoredAt > 4000) { cat.health = 100; s.restoredAt = null; s.projectiles = []; }
   }
   if (s.playerHealth <= 0) {
-    if (!s.gameOverAt) s.gameOverAt = now;
+    if (!s.gameOverAt) { s.gameOverAt = now; play("lose"); }
     if (now - s.gameOverAt > 3000) {
       s.playerHealth = 3; cat.health = 100; s.projectiles = [];
       s.attack = null; s.gameOverAt = null; s.nextAttackAt = now + 5000;
@@ -23,6 +25,16 @@ function updateEndStates(now) {
 }
 
 async function start() {
+  // Title screen: the click also lets the browser play sound
+  drawTitle(performance.now());
+  const titleTimer = setInterval(() => drawTitle(performance.now()), 50);
+  await new Promise((res) => {
+    window.addEventListener("click", res, { once: true });
+    window.addEventListener("keydown", res, { once: true });
+  });
+  clearInterval(titleTimer);
+  initSounds();
+
   drawMessage("Loading camera and pose model... (allow the camera if asked)");
   try {
     await initPose();
@@ -31,6 +43,7 @@ async function start() {
     drawMessage("Startup error: " + e.message + " (see console, F12)");
     return;
   }
+  s.nextAttackAt = performance.now() + 5000;
 
   function loop() {
     const now = performance.now();
@@ -61,6 +74,7 @@ async function start() {
     updateCat(now, dt);
     updateProjectiles(now, dt);
     updateRings(now, dt);
+    updateFx(dt);
     draw(pts, now);
     requestAnimationFrame(loop);
   }
