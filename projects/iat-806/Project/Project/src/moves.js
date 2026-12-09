@@ -3,7 +3,7 @@ import { s } from "./state.js";
 import { dist } from "./utils.js";
 import { spawn } from "./spells.js";
 import { play } from "./sounds.js";
-import { popup } from "./fx.js";
+import { popup, dustPuff } from "./fx.js";
 
 // CLAP: hands come together fast -> shockwave ring
 function clap(pts, now) {
@@ -36,6 +36,9 @@ function jump(pts, now) {
     s.lastJump = now;
     s.hipYHist = [];
     play("jump");
+    const lx = s.player.x;
+    dustPuff(lx, floorY, 22);
+    setTimeout(() => dustPuff(lx, floorY, 16), 520); // landing puff
     popup("QUAKE!", s.player.x, hipY - 120, "#e0a96d");
   }
 }
@@ -52,7 +55,6 @@ function block(pts, now) {
   if (crossed) {
     if (!s.blockSince) s.blockSince = now;
     if (now - s.blockSince > C.BLOCK_HOLD_MS) {
-      if (now >= s.blockUntil) play("block");
       s.blockUntil = now + C.BLOCK_GRACE_MS;
     }
   } else {

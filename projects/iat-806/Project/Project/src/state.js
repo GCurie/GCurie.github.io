@@ -2,7 +2,7 @@ import * as C from "./config.js";
 
 export const cat = {
   x: C.CAT_X, y: C.H / 2, r: 90, health: 100,
-  ty: C.H / 2, retargetAt: 0, hitUntil: 0,
+  ty: C.H / 2, retargetAt: 0, hitUntil: 0, scale: 1,
 };
 
 // Everything that changes during play lives on this one object.
@@ -13,6 +13,8 @@ export const s = {
   lastOrbTime: -99999, lastLaunch: -99999,
   prevExt: null, prevT: performance.now(), thrustSpeed: 0,
   restoredAt: null, wins: 0, debug: false,
+  mode: "play", result: null, overAt: 0, musicOn: false, phase: 1, laser: null,
+  catShieldUntil: 0, nextShieldAt: performance.now() + 8000, reactUntil: 0,
   lastClap: -99999, wristDistHist: [],
   lastJump: -99999, hipYHist: [], lastDuckTime: -99999,
   blockSince: null, blockUntil: 0,

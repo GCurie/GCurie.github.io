@@ -1,39 +1,48 @@
+import * as C from "./config.js";
 import { s, cat } from "./state.js";
 import { initPose, detect } from "./pose.js";
 import { updateSpells } from "./spells.js";
 import { updateMoves, resetMoves } from "./moves.js";
-import { updateCat, updateAttack, pauseAttacks } from "./cat.js";
+import { updateCat, updateAttack, pauseAttacks, resetCatFight } from "./cat.js";
 import { updateProjectiles, updateRings } from "./projectiles.js";
-import { updateFx } from "./fx.js";
-import { initSounds, play } from "./sounds.js";
+import { updateFx, burst } from "./fx.js";
+import { initSounds, play, playFor, startMusic, stopMusic } from "./sounds.js";
 import { draw, drawMessage, drawTitle } from "./render.js";
 
 window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "d") s.debug = !s.debug; });
 
-function updateEndStates(now) {
-  if (cat.health <= 0) {
-    if (!s.restoredAt) s.restoredAt = now;
-    if (now - s.restoredAt > 4000) { cat.health = 100; s.restoredAt = null; s.projectiles = []; }
-  }
-  if (s.playerHealth <= 0) {
-    if (!s.gameOverAt) { s.gameOverAt = now; play("lose"); }
-    if (now - s.gameOverAt > 3000) {
-      s.playerHealth = 3; cat.health = 100; s.projectiles = [];
-      s.attack = null; s.gameOverAt = null; s.nextAttackAt = now + 5000;
-    }
-  }
+const CONFETTI = ["#ffd23f", "#ff6b9d", "#4cc9f0", "#8ce99a"];
+const waitForInput = () => new Promise((res) => {
+  window.addEventListener("click", res, { once: true });
+  window.addEventListener("keydown", res, { once: true });
+});
+
+function endRound(result, now) {
+  s.mode = "over"; s.result = result; s.overAt = now; s.musicOn = false;
+  s.attack = null; s.laser = null; s.projectiles = []; s.rings = [];
+  if (result === "win") { s.wins++; playFor("win2", 3000); } // first 3 seconds only
+  else play("telegraph");                                    // you lost all 3 hearts
+}
+
+function restartRound(now) {
+  stopMusic();
+  s.mode = "play"; s.result = null; s.phase = 1; s.laser = null; s.attack = null;
+  cat.health = 100; s.playerHealth = 3; s.projectiles = []; s.rings = [];
+  s.distractedUntil = 0; s.nextAttackAt = now + 5000;
+  resetCatFight(now);
 }
 
 async function start() {
-  // Title screen: the click also lets the browser play sound
-  drawTitle(performance.now());
-  const titleTimer = setInterval(() => drawTitle(performance.now()), 50);
-  await new Promise((res) => {
-    window.addEventListener("click", res, { once: true });
-    window.addEventListener("keydown", res, { once: true });
-  });
-  clearInterval(titleTimer);
+  await Promise.all([
+    document.fonts.load("500 20px Inter"), document.fonts.load("700 20px Inter"), document.fonts.load("800 20px Inter"),
+  ]).catch(() => {});
+
+  // Title screen (silent: browsers only allow sound after a click)
+  let timer = setInterval(() => drawTitle(performance.now(), "Click or press any key to start"), 33);
+  await waitForInput();
+  clearInterval(timer);
   initSounds();
+  startMusic();
 
   drawMessage("Loading camera and pose model... (allow the camera if asked)");
   try {
@@ -43,7 +52,17 @@ async function start() {
     drawMessage("Startup error: " + e.message + " (see console, F12)");
     return;
   }
-  s.nextAttackAt = performance.now() + 5000;
+
+  // Ready screen: soundtrack keeps playing until the player begins
+  timer = setInterval(() => drawTitle(performance.now(), "Camera ready. Click or press any key to begin"), 33);
+  await waitForInput();
+  clearInterval(timer);
+  stopMusic();
+  restartRound(performance.now());
+
+  const again = () => { const n = performance.now(); if (s.mode === "over" && n - s.overAt > 1500) restartRound(n); };
+  window.addEventListener("click", again);
+  window.addEventListener("keydown", again);
 
   function loop() {
     const now = performance.now();
@@ -51,8 +70,17 @@ async function start() {
     s.prevT = now;
 
     const pts = detect(now);
-    updateEndStates(now);
-    const active = cat.health > 0 && s.playerHealth > 0;
+
+    if (s.mode === "play") {
+      if (cat.health <= 0) endRound("win", now);
+      else if (s.playerHealth <= 0) endRound("lose", now);
+    } else {
+      // results screen: soundtrack starts after the 3-second win/lose sound
+      if (!s.musicOn && now - s.overAt > 3000) { startMusic(); s.musicOn = true; }
+      if (s.result === "win" && Math.random() < 0.25) burst(100 + Math.random() * 1080, 120 + Math.random() * 200, CONFETTI[(Math.random() * 4) | 0], 8);
+      if (now - s.overAt > 20000) restartRound(now);
+    }
+    const active = s.mode === "play";
 
     s.orbHeld = null;
     s.orbFaded = null;

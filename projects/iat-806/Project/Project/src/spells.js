@@ -52,7 +52,8 @@ function dance(pts, now, dt, active) {
   if (!active) { s.danceSince = null; return; }
   if (s.danceEnergy > C.DANCE_ENERGY) {
     if (!s.danceSince) s.danceSince = now;
-    if (now - s.danceSince > C.DANCE_HOLD_MS && now - s.lastDance > C.DANCE_COOLDOWN_MS) {
+    const hold = s.laser ? 1000 : C.DANCE_HOLD_MS;
+    if (now - s.danceSince > hold && (s.laser || now - s.lastDance > C.DANCE_COOLDOWN_MS)) {
       s.distractedUntil = now + C.DISTRACT_MS;
       s.lastDance = now;
       s.danceSince = null;

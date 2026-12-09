@@ -6,8 +6,9 @@ export const VOLUME = 0.7;            // 0 to 1, master volume
 export const THRUST_SPEED = 1.2;      // lower = easier to launch
 export const ORB_MEMORY_MS = 2000;
 export const LAUNCH_COOLDOWN_MS = 600;
-export const LAUNCH_HOMING = 1.5;     // fireball steers toward the cat's height
+export const LAUNCH_HOMING = 1.5;
 export const HIT_DAMAGE = 10;
+export const FIREBALL_FLIP = false;   // true if fireball.gif points left instead of right
 
 // Counterattack
 export const ATTACK_DELAY_MS = [6000, 9000];
@@ -16,19 +17,24 @@ export const FIREBALL_SPEED = 700;
 export const DUCK_RATIO = 0.75;
 export const SIDESTEP_PX = 150;
 
+// Cat shield: blocks fireballs and quakes. A clap shockwave breaks it.
+export const CAT_SHIELD_MS = 3500;
+export const CAT_SHIELD_EVERY_MS = [9000, 13000];
+
 // Dance
 export const DANCE_ENERGY = 0.6;
 export const DANCE_HOLD_MS = 1500;
 export const DANCE_COOLDOWN_MS = 6000;
-export const DISTRACT_MS = 4000;
+export const DISTRACT_MS = 4000;      // also how long the disco music plays
 
 // Cat: stays on the right, moves up and down
 export const CAT_X = W - 200;
 export const CAT_Y_RANGE = [170, H - 150];
-export const CAT_SPEED = 170;               // pixels per second
+export const CAT_SPEED = 170;
 export const CAT_RETARGET_MS = 2200;
-export const CAT_SPRITE_SIZE = 260;         // drawn width in pixels
-export const CAT_SPRITE_FLIP = false;       // true if your image faces right
+// Drawn width of each cat image in pixels, and whether to mirror it (true if it faces right)
+export const CAT_SPRITE_WIDTH = { normal: 260, attack: 260, spinning: 260, hurt: 260, shield: 280, celebrate: 320 };
+export const CAT_SPRITE_FLIP  = { normal: false, attack: true, spinning: false, hurt: false, shield: false, celebrate: false };
 
 // Disco ball
 export const DISCO_X = 260;
@@ -54,3 +60,15 @@ export const JUMP_HOMING = 2.5;
 export const BLOCK_CROSS = 0.1;
 export const BLOCK_HOLD_MS = 250;
 export const BLOCK_GRACE_MS = 400;
+
+// Phases (by cat HP): 1 = normal, 2 = faster and smaller, 3 = laser you can only escape by dancing
+export const PHASE2_HP = 66;
+export const PHASE3_HP = 33;
+export const PHASE2_SPEED = 1.6;      // cat speed multiplier from phase 2
+export const PHASE2_SCALE = 0.8;      // cat size multiplier from phase 2 (also shrinks its hitbox)
+export const LASER_CHARGE_MS = 1800;  // warning time before the beam fires
+export const LASER_TICK_MS = 1100;    // you lose a heart this often while the beam is on you
+export const LASER_COOLDOWN_MS = 7000;// quiet time after you dance the laser away
+
+// Face: eyes and nose are tracked too; set true to draw them
+export const FACE_EYES_NOSE = false;
