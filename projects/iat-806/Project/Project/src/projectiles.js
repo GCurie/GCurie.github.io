@@ -8,6 +8,7 @@ const DAMAGE = { quake: C.JUMP_DAMAGE };
 
 function hitCat(dmg, now, color, sticker) {
   if (cat.health <= 0) return;
+  if (now < cat.staggerUntil) { dmg = Math.round(dmg * C.STAGGER_BONUS); sticker = "boom"; }
   cat.health -= dmg;
   cat.hitUntil = now + 500; // crying cat shows for half a second
   play("hit");
@@ -16,7 +17,11 @@ function hitCat(dmg, now, color, sticker) {
   comic(sticker, cat.x - 70, cat.y - 20);
   popup("-" + dmg, cat.x - 40, cat.y - 90, "#e5484d", 40);
   shake(now, 6, 150);
-  if (cat.health <= 0) burst(cat.x, cat.y, "#8ce99a", 50);
+  if (cat.health <= 0) {
+    burst(cat.x, cat.y, "#8ce99a", 50);
+    s.freezeUntil = now + C.KILL_HITSTOP_MS;
+    shake(now, 16, 500);
+  }
 }
 
 export function updateProjectiles(now, dt) {
@@ -46,12 +51,17 @@ export function updateRings(now, dt) {
     r.r += C.CLAP_RING_SPEED * dt;
     if (!r.hit && cat.health > 0 && r.r <= C.CLAP_RADIUS && r.r >= dist(r, cat) - cat.r) {
       r.hit = true;
-      if (now < s.catShieldUntil) {
-        s.catShieldUntil = 0;
-        burst(cat.x, cat.y, "#4cc9f0", 30);
-        popup("SHIELD BROKEN", cat.x - 120, cat.y - 100, "#111", 34);
-      }
-      hitCat(C.CLAP_DAMAGE, now, "#4cc9f0", "pow");
+      // Clap does no damage: it breaks the shield and staggers the cat (interrupting any wind-up).
+      const shielded = now < s.catShieldUntil;
+      s.catShieldUntil = 0;
+      cat.staggerUntil = now + (shielded ? C.STAGGER_MS : C.CLAP_STAGGER_MS);
+      if (s.attack?.phase === "telegraph") s.attack = null;
+      if (s.laser?.phase === "charge") s.laser = null;
+      s.nextAttackAt = Math.max(s.nextAttackAt, cat.staggerUntil + 1000);
+      play("block");
+      burst(cat.x, cat.y, "#4cc9f0", 30);
+      popup(shielded ? "SHIELD BROKEN" : "STAGGERED", cat.x - 120, cat.y - 100, "#111", 34);
+      shake(now, 6, 150);
     }
   }
   s.rings = s.rings.filter((r) => r.r < C.CLAP_RADIUS);

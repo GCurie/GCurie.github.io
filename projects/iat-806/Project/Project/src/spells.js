@@ -4,6 +4,17 @@ import { dist } from "./utils.js";
 import { play, playFor } from "./sounds.js";
 import { popup, burst } from "./fx.js";
 
+// Cooldown gate: own cooldown + shared global cooldown. Shows RECHARGING if you try too early.
+export function ready(now, last, cd) {
+  const ok = now - last > cd && now - s.lastCast > C.GCD_MS;
+  if (!ok && now - s.lastNotReady > 900) {
+    s.lastNotReady = now;
+    popup("RECHARGING", s.player.x, s.player.y - 170, "#9a9a9a", 26);
+  }
+  return ok;
+}
+export const markCast = (now) => { s.lastCast = now; };
+
 // Shots fly toward whichever side the cat is on.
 export function spawn(x, y, speed, type, homing = 0) {
   const dir = cat.x >= s.player.x ? 1 : -1;
@@ -28,9 +39,10 @@ function orbAndLaunch(pts, now, dt) {
   s.prevExt = ext;
 
   const charged = now - s.lastOrbTime < C.ORB_MEMORY_MS;
-  if (charged && !raised && s.thrustSpeed > C.THRUST_SPEED && now - s.lastLaunch > C.LAUNCH_COOLDOWN_MS) {
-    spawn(s.orbPos.x, s.orbPos.y, 1100, "launch", C.LAUNCH_HOMING);
+  if (charged && !raised && s.thrustSpeed > C.THRUST_SPEED && ready(now, s.lastLaunch, C.LAUNCH_COOLDOWN_MS)) {
+    spawn(s.orbPos.x, s.orbPos.y, C.PLAYER_FIREBALL_SPEED, "launch", C.LAUNCH_HOMING);
     s.lastLaunch = now;
+    markCast(now);
     s.lastOrbTime = -99999;
     play("launch");
     popup("FIREBALL!", s.orbPos.x, s.orbPos.y - 40, "#ffd84d");
@@ -45,7 +57,7 @@ function dance(pts, now, dt, active) {
     let total = 0;
     for (const i of JOINTS) total += dist(pts[i], s.prevPts[i]);
     const instant = total / JOINTS.length / dt / C.H;
-    s.danceEnergy = s.danceEnergy * 0.9 + instant * 0.1;
+    s.danceEnergy = s.danceEnergy * 0.8 + instant * 0.2; // runs once per camera frame
   }
   s.prevPts = pts;
 

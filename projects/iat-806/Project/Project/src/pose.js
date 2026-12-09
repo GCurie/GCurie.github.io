@@ -23,9 +23,18 @@ export async function initPose() {
   await video.play();
 }
 
+let lastVideoTime = -1, lastDetectAt = -1e9, lastPts = null, fresh = false;
+// True when the last detect() call analysed a NEW camera frame (the camera is ~30fps, the game ~60fps).
+export const isFresh = () => fresh;
+
 // Returns mirrored pixel coordinates (plus visibility v, 0 to 1) for each of the 33 landmarks, or null if nobody is seen.
+// On loop ticks where the camera has no new frame it returns the previous result instead of re-analysing.
 export function detect(now) {
+  if (video.currentTime === lastVideoTime && now - lastDetectAt < 100) { fresh = false; return lastPts; }
+  lastVideoTime = video.currentTime; lastDetectAt = now; fresh = true;
   const r = landmarker.detectForVideo(video, now);
-  if (!r.landmarks.length) return null;
-  return r.landmarks[0].map((p) => ({ x: (1 - p.x) * C.W, y: p.y * C.H, v: p.visibility ?? 1 }));
+  lastPts = r.landmarks.length
+    ? r.landmarks[0].map((p) => ({ x: (1 - p.x) * C.W, y: p.y * C.H, v: p.visibility ?? 1 }))
+    : null;
+  return lastPts;
 }

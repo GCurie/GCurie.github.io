@@ -1,6 +1,7 @@
 import * as C from "./config.js";
 import { s, cat } from "./state.js";
 import { fx } from "./fx.js";
+import { current, names, leaderboard } from "./players.js";
 
 // Layers: paper background <img> -> `back` canvas -> animated GIFs -> `front` canvas (HUD, popups)
 const backEl = document.getElementById("canvas"), frontEl = document.getElementById("fg");
@@ -23,6 +24,7 @@ function begin(c) {
   c.clearRect(0, 0, C.W, C.H);
 }
 const stage = document.getElementById("stage");
+stage.style.transformOrigin = "0 0";
 const layer = document.getElementById("gifs");
 let ctx = back;
 
@@ -100,20 +102,54 @@ function drawOrb(x, y, r, alpha = 1) {
 
 function clearBack() { ctx = back; begin(back); }
 
-// ---------- Stick figure (black, face follows tracked landmarks) ----------
-function drawStickFigure(pts) {
+// ---------- Stick figure ----------
+// Landmarks are smoothed (less jitter), the spine runs head -> chest -> hips and the arms
+// start ON the spine, and neck / torso / legs are shortened (see BODY in config.js).
+let smoothed = null;
+function smooth(pts, k = 0.55) {
+  if (!smoothed) smoothed = pts.map((p) => ({ ...p }));
+  else for (let i = 0; i < pts.length; i++) {
+    smoothed[i].x += (pts[i].x - smoothed[i].x) * k;
+    smoothed[i].y += (pts[i].y - smoothed[i].y) * k;
+    smoothed[i].v = pts[i].v;
+  }
+  return smoothed;
+}
+const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+function drawStickFigure(raw) {
+  const pts = smooth(raw), B = C.BODY;
   const earD = Math.hypot(pts[7].x - pts[8].x, pts[7].y - pts[8].y);
-  const head = { x: (pts[7].x + pts[8].x) / 2, y: (pts[7].y + pts[8].y) / 2 };
+  const head = lerp(pts[7], pts[8], 0.5);
   const R = Math.max(28, earD * 0.7);
-  const neck = { x: (pts[11].x + pts[12].x) / 2, y: (pts[11].y + pts[12].y) / 2 };
-  const hip = { x: (pts[23].x + pts[24].x) / 2, y: (pts[23].y + pts[24].y) / 2 };
-  const limbs = [[neck, pts[13], pts[15]], [neck, pts[14], pts[16]], [hip, pts[25], pts[27]], [hip, pts[26], pts[28]]];
+  const neck = lerp(pts[11], pts[12], 0.5);
+  const realHip = lerp(pts[23], pts[24], 0.5);
+  const hip = lerp(neck, realHip, B.TORSO);   // shorter torso
+  const chest = lerp(neck, hip, 0.1);         // arms attach here, on the spine
+
+  // Head sits just above the neck instead of floating at ear height
+  let ux = head.x - neck.x, uy = head.y - neck.y;
+  const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  const hd = Math.min(ul, R * (1 + B.NECK_GAP));
+  const hc = { x: neck.x + ux * hd, y: neck.y + uy * hd };
+  const ox = hc.x - head.x, oy = hc.y - head.y;      // the face is moved by the same amount
+  const headBottom = { x: hc.x - ux * R, y: hc.y - uy * R };
+
+  const leg = (knee, ankle) => {
+    const k = { x: hip.x + (knee.x - realHip.x) * B.LEG, y: hip.y + (knee.y - realHip.y) * B.LEG };
+    return [hip, k, { x: k.x + (ankle.x - knee.x) * B.LEG, y: k.y + (ankle.y - knee.y) * B.LEG }];
+  };
+  const legL = leg(pts[25], pts[27]), legR = leg(pts[26], pts[28]);
+  s.figFloorY = Math.max(legL[2].y, legR[2].y);
+  const limbs = [[chest, pts[13], pts[15]], [chest, pts[14], pts[16]], legL, legR];
+
   ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = INK; ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(head.x, head.y + R); ctx.lineTo(hip.x, hip.y); // spine
+  ctx.moveTo(headBottom.x, headBottom.y); ctx.lineTo(chest.x, chest.y); ctx.lineTo(hip.x, hip.y); // spine
   for (const [a, b, c] of limbs) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); }
   ctx.stroke();
 
+  ctx.save(); ctx.translate(ox, oy);
   // Head outline (not filled)
   ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(head.x, head.y, R, 0, Math.PI * 2); ctx.stroke();
   // Eyebrows: drawn just above the tracked eye corners (inner 1/4, outer 3/6)
@@ -131,6 +167,7 @@ function drawStickFigure(pts) {
     for (const i of [2, 5]) circle(pts[i].x, pts[i].y, Math.max(4, R * 0.1), INK);
     circle(pts[0].x, pts[0].y, Math.max(3, R * 0.08), INK);
   }
+  ctx.restore();
 }
 
 // ---------- Laser (phase 3) ----------
@@ -157,8 +194,9 @@ function drawLaser(now) {
 
 // ---------- Cat ----------
 function catState(now) {
+  if (s.mode === "finish" && now - s.finishAt < 600) return "hurt"; // brief reaction to the killing blow
   if (cat.health <= 0) return "celebrate";
-  if (now < cat.hitUntil) return "hurt";
+  if (now < cat.hitUntil || now < cat.staggerUntil) return "hurt";
   if (now < s.distractedUntil) return "spinning";
   if (s.attack) return "attack";
   if (now < s.catShieldUntil) return "shield";
@@ -213,6 +251,7 @@ function drawHud(now) {
   for (let i = 0; i < 3; i++) heart(34 + i * 34, 36, 10, i < s.playerHealth ? RED : "#cfcfcf");
   txt(`TIME  ${fmt(s.roundMs)}`, 24, 68, 13, GREY, 600);
   if (s.bestMs) txt(`BEST  ${fmt(s.bestMs)}`, 24, 86, 13, GREY, 600);
+  if (current()) txt(`PLAYER  ${current().name}`, 24, s.bestMs ? 104 : 86, 13, GREY, 600);
 
   // Cat health: top centre so it never covers the cat's path
   const bw = 440, bx = (C.W - bw) / 2, by = 44;
@@ -249,6 +288,45 @@ function drawHud(now) {
   }
 }
 
+// Stats card + top-5 leaderboard on the results screen
+function drawResultsPanels() {
+  const p = current();
+  panel(150, 350, 370, 232, 16);
+  if (p) {
+    txt("YOUR STATS", 174, 382, 13, GREY, 700);
+    txt(p.name, 174, 414, 26, INK, 800);
+    const played = p.wins + p.losses;
+    [["Wins / losses", `${p.wins} / ${p.losses}`], ["Win rate", played ? Math.round((100 * p.wins) / played) + "%" : "-"],
+     ["Best time", p.bestMs ? fmt(p.bestMs) : "-"], ["Win streak", `${p.streak}  (best ${p.bestStreak})`],
+     ["Flawless wins", String(p.flawless)]].forEach(([k, v], i) => {
+      const y = 452 + i * 26;
+      txt(k, 174, y, 16, GREY, 500); txt(v, 496, y, 16, INK, 700, "right");
+    });
+  }
+  panel(550, 350, 390, 232, 16);
+  txt("LEADERBOARD  \u00b7  BEST TIME", 574, 382, 13, GREY, 700);
+  leaderboard(5).forEach((q, i) => {
+    const y = 416 + i * 30, me = p && q.name === p.name;
+    if (me) { ctx.fillStyle = "rgba(47,125,225,0.12)"; ctx.beginPath(); ctx.roundRect(562, y - 20, 366, 28, 8); ctx.fill(); }
+    txt(String(i + 1), 574, y, 17, GREY, 700);
+    txt(q.name, 604, y, 17, INK, me ? 800 : 600);
+    txt(`${q.wins}-${q.losses}`, 810, y, 14, GREY, 500, "right");
+    txt(q.bestMs ? fmt(q.bestMs) : "-", 918, y, 17, INK, 700, "right");
+  });
+  txt("\u2190 \u2192 switch player     N new player     Enter play again", C.W / 2, 618, 15, GREY, 500, "center");
+}
+
+function drawNaming(now) {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "rgba(242,239,233,0.95)"; ctx.fillRect(0, 0, C.W, C.H);
+  label("New player", C.W / 2, 250, 56, INK);
+  txt("Type a name and press Enter", C.W / 2, 292, 20, GREY, 500, "center");
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(C.W / 2 - 220, 330, 440, 70, 16); ctx.fill(); ctx.stroke();
+  txt(s.naming.text + (Math.floor(now / 500) % 2 ? "" : "|"), C.W / 2, 378, 36, INK, 700, "center");
+  if (names().length) txt("Esc to cancel", C.W / 2, 440, 16, GREY, 500, "center");
+}
+
 function drawCalibration() {
   const x0 = 60, c = s.cal;
   label("Get in position", x0, 110, 48, INK, "left");
@@ -273,12 +351,28 @@ const shadow = (x, y, rx, ry, a) => {
   ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 };
 
+// Killing-blow camera: zoom toward the cat, hold, ease back out as the results appear
+function finishZoom(now) {
+  if (s.mode !== "finish") return null;
+  const t = now - s.finishAt, T = C.FINISH_MS;
+  const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  const u = ease(t / 500) * (1 - ease((t - (T - 500)) / 500));
+  const z = 1 + (C.FINISH_ZOOM - 1) * u;
+  const tx = cat.x + (C.W / 2 - cat.x) * 0.5 * u, ty = cat.y + (C.H / 2 - cat.y) * 0.5 * u;
+  // keep the zoomed stage covering the whole screen
+  return { z, x: Math.min(0, Math.max(C.W - C.W * z, tx - cat.x * z)), y: Math.min(0, Math.max(C.H - C.H * z, ty - cat.y * z)) };
+}
+
 // ---------- Main draw ----------
 export function draw(pts, now) {
   const dt = Math.min(0.1, Math.max(0, (now - lastDrawT) / 1000)); lastDrawT = now;
+  if (!pts) smoothed = null;
   begin(front);
-  stage.style.transform = now < fx.shakeUntil
-    ? `translate(${(Math.random() - 0.5) * fx.shakeMag}px,${(Math.random() - 0.5) * fx.shakeMag}px)` : "";
+  const shk = now < fx.shakeUntil ? [(Math.random() - 0.5) * fx.shakeMag, (Math.random() - 0.5) * fx.shakeMag] : [0, 0];
+  const zm = finishZoom(now);
+  stage.style.transform = zm
+    ? `translate(${zm.x + shk[0]}px,${zm.y + shk[1]}px) scale(${zm.z})`
+    : shk[0] || shk[1] ? `translate(${shk[0]}px,${shk[1]}px)` : "";
 
   clearBack();
 
@@ -292,7 +386,7 @@ export function draw(pts, now) {
   if (now < s.distractedUntil) drawDiscoBack(now);
 
   // soft floor shadows
-  if (pts) shadow(s.player.x, Math.max(pts[27].y, pts[28].y) + 8, 55, 11, 0.16);
+  if (pts) shadow(s.player.x, (s.figFloorY ?? Math.max(pts[27].y, pts[28].y)) + 8, 55, 11, 0.16);
   const cw = C.CAT_SPRITE_WIDTH[catState(now)] * cat.scale;
   shadow(cat.x, cat.y + cw * 0.42, cw * 0.3, cw * 0.07, 0.14);
 
@@ -344,6 +438,7 @@ export function draw(pts, now) {
     ctx.beginPath(); ctx.arc(cat.x, cat.y, 100 * cat.scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   if (s.attack?.phase === "telegraph") label("!", cat.x, cat.y - 95 * cat.scale, 84, RED);
+  if (cat.health > 0 && now < cat.staggerUntil) label("STAGGERED: HIT IT!", cat.x, cat.y - 100 * cat.scale, 26, BLUE);
 
   for (const p of fx.particles) { ctx.globalAlpha = p.life / p.max; circle(p.x, p.y, 5, p.color); }
   for (const p of fx.popups) {
@@ -401,6 +496,17 @@ export function draw(pts, now) {
     ctx.restore();
   }
 
+  if (s.mode === "finish") {
+    const t = now - s.finishAt, T = C.FINISH_MS;
+    if (t > 300) {
+      const p = Math.min(1, (t - 300) / 300), sc = 1 + 0.5 * (1 - p);
+      ctx.save(); ctx.globalAlpha = p * (t > T - 400 ? Math.max(0, (T - t) / 400) : 1);
+      ctx.translate(C.W / 2, 300); ctx.scale(sc, sc);
+      label("RESTORED!", 0, 0, 110, "#2fa84f");
+      ctx.restore();
+    }
+  }
+
   if (s.mode === "over") {
     ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.fillRect(0, 0, C.W, C.H);
     label(s.result === "win" ? "The cat is restored" : "The cat got you", C.W / 2, 170, 64, INK);
@@ -409,8 +515,10 @@ export function draw(pts, now) {
       txt(s.newBest ? "New best!" : s.bestMs ? `Best  ${fmt(s.bestMs)}` : "", C.W / 2, 258, 20, s.newBest ? "#2fa84f" : GREY, 600, "center");
     }
     ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now / 250);
-    txt("Click or press any key to play again", C.W / 2, 310, 22, GREY, 600, "center");
+    txt("Click or press Enter to play again", C.W / 2, 310, 22, GREY, 600, "center");
     ctx.globalAlpha = 1;
+    drawResultsPanels();
+    if (s.naming) drawNaming(now);
   }
   flushSprites();
 }
@@ -429,12 +537,19 @@ export function drawTitle(now, cta) {
     txt(name, x + 18, y, 24, INK, 700);
     txt(how, x + 18, y + 26, 17, GREY, 500);
   });
+  const pl = current();
+  panel(120, 500, 700, 76, 14);
+  txt("PLAYER", 142, 526, 13, GREY, 700);
+  txt(names().length > 1 ? `\u2039  ${pl?.name ?? ""}  \u203a` : (pl?.name ?? ""), 142, 560, 24, INK, 800);
+  if (pl) txt(`${pl.wins} wins  \u00b7  ${pl.losses} losses  \u00b7  best ${pl.bestMs ? fmt(pl.bestMs) : "-"}`, 520, 540, 16, INK, 600);
+  txt("\u2190 \u2192 switch player     N new player", 520, 562, 14, GREY, 500);
   place(titleCat, 1010, 430, 360);
   const pulse = 1 + 0.03 * Math.sin(now / 200);
   ctx.save(); ctx.translate(C.W / 2, 620); ctx.scale(pulse, pulse);
   ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect(-290, -32, 580, 64, 32); ctx.fill();
   txt(cta, 0, 8, 22, "#fff", 600, "center");
   ctx.restore();
+  if (s.naming) drawNaming(now);
   flushSprites();
 }
 
