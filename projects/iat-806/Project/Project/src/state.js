@@ -12,7 +12,7 @@ export const s = {
   orbPos: null, orbHeld: null, orbFaded: null,
   lastOrbTime: -99999, lastLaunch: -99999,
   prevExt: null, prevT: performance.now(), thrustSpeed: 0,
-  restoredAt: null, wins: 0, debug: false, finishAt: 0, naming: null,
+  restoredAt: null, wins: 0, debug: false, finishAt: 0, naming: null, p3Ms: 0, phaseAt: 0,
   mode: "calibrate", introAt: 0, freezeUntil: 0, slowUntil: 0, banner: null,
   roundMs: 0, bestMs: 0, newBest: false, skipCal: false, calOkSince: null,
   cal: { head: false, hands: false, feet: false, progress: 0 }, result: null, overAt: 0, musicOn: false, phase: 1, laser: null,

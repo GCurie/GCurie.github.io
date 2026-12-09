@@ -1,7 +1,9 @@
 import * as C from "./config.js";
 import { s, cat } from "./state.js";
 import { fx } from "./fx.js";
-import { current, names, leaderboard } from "./players.js";
+import { current, names, leaderboard, knows, SPELLS } from "./players.js";
+import { world, corruption, warn, ghost, fish } from "./glitch.js";
+import { STORY } from "./story.js";
 
 // Layers: paper background <img> -> `back` canvas -> animated GIFs -> `front` canvas (HUD, popups)
 const backEl = document.getElementById("canvas"), frontEl = document.getElementById("fg");
@@ -23,7 +25,7 @@ function begin(c) {
   c.imageSmoothingQuality = "high";
   c.clearRect(0, 0, C.W, C.H);
 }
-const stage = document.getElementById("stage");
+const stage = document.getElementById("stage"), bgEl = document.getElementById("bg");
 stage.style.transformOrigin = "0 0";
 const layer = document.getElementById("gifs");
 let ctx = back;
@@ -38,7 +40,7 @@ function makeSprite(src) {
   const sp = { el, ok: false, used: false, shown: false };
   el.style.cssText = "position:absolute;left:0;top:0;display:none;pointer-events:none";
   el.onload = () => { sp.ok = el.naturalWidth > 0; };
-  el.src = src;
+  if (src) el.src = src;
   layer.appendChild(el);
   sprites.push(sp);
   return sp;
@@ -47,8 +49,9 @@ function place(sp, x, y, w, o = {}) {
   if (!sp.ok) return false;
   const h = (w * sp.el.naturalHeight) / sp.el.naturalWidth, st = sp.el.style;
   st.width = w + "px";
-  st.transform = `translate(${x - w / 2}px,${y - h / 2}px) rotate(${o.rot || 0}rad) scaleX(${o.flip ? -1 : 1})`;
+  st.transform = `translate(${x - w / 2}px,${y - h / 2}px) rotate(${o.rot || 0}rad) scale(${(o.flip ? -1 : 1) * (o.sx || 1)},${o.sy || 1})`;
   st.filter = o.filter || "none";
+  st.opacity = o.alpha ?? 1;
   if (!sp.shown) { st.display = "block"; sp.shown = true; }
   sp.used = true;
   return true;
@@ -68,6 +71,8 @@ const CAT = {
 const discoSprite = makeSprite("assets/discoball.gif");
 const fireSprites = Array.from({ length: 6 }, () => makeSprite("assets/fireball.gif"));
 const titleCat = makeSprite("assets/normal.gif");
+const ghostCat = makeSprite("assets/normal.gif");
+const fishSprites = Array.from({ length: 48 }, () => makeSprite("assets/fish.gif"));
 const COMIC = { boom: new Image(), pow: new Image() };
 COMIC.boom.src = "assets/boom.png"; COMIC.pow.src = "assets/pow.png";
 
@@ -204,13 +209,29 @@ function catState(now) {
 }
 function drawCat(now) {
   const st = catState(now), winding = s.attack?.phase === "telegraph" || s.laser?.phase === "charge";
-  const x = cat.x + (winding ? Math.sin(now / 25) * 5 : 0), y = cat.y + Math.sin(now / 220) * 6;
+  const bd = now - world.balloonAt, sd = now - world.stretchAt, wd = now - world.wallAt;
+  // Fireball: puffs up like a balloon. Shockwave: stretches like rubber. Block: bonks into an invisible wall.
+  const k = bd >= 0 && bd < 1500 ? Math.min(1, bd / 250) * (bd < 1000 ? 1 : 1 - (bd - 1000) / 500) : 0;
+  const el = sd >= 0 && sd < 1000 ? 0.5 * Math.exp(-sd / 350) * Math.cos(sd / 60) : 0;
+  const recoil = wd >= 0 && wd < 600 ? -30 * Math.exp(-wd / 170) : 0;
+  const x = cat.x + recoil + (winding ? Math.sin(now / 25) * 5 : 0), y = cat.y + Math.sin(now / 220) * 6 - 40 * k;
+  if (wd >= 0 && wd < 1000) {
+    const a = 1 - wd / 1000, wx = cat.x - 140;
+    ctx.strokeStyle = `rgba(47,125,225,${0.55 * a})`; ctx.lineWidth = 4; ctx.setLineDash([14, 10]);
+    ctx.beginPath(); ctx.moveTo(wx, 70); ctx.lineTo(wx, C.H - 90); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(wx, cat.y, 14 + wd / 9, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (k > 0) {
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.globalAlpha = k;
+    ctx.beginPath(); ctx.moveTo(x, y + 70 * cat.scale); ctx.quadraticCurveTo(x + 18 * Math.sin(now / 250), y + 115, x - 6, y + 160); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (winding) {
     const g = ctx.createRadialGradient(x, y, 20, x, y, 120 * cat.scale);
     g.addColorStop(0, "rgba(229,72,77,0.5)"); g.addColorStop(1, "rgba(229,72,77,0)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 120 * cat.scale, 0, Math.PI * 2); ctx.fill();
   }
-  if (!place(CAT[st], x, y, C.CAT_SPRITE_WIDTH[st] * cat.scale, { flip: C.CAT_SPRITE_FLIP[st] })) {
+  if (!place(CAT[st], x, y, C.CAT_SPRITE_WIDTH[st] * cat.scale * (1 + 0.45 * k), { flip: C.CAT_SPRITE_FLIP[st], sx: 1 + el, sy: 1 / (1 + el), rot: 0.1 * k * Math.sin(now / 180) })) {
     circle(x, y, cat.r, "#e8590c");
     for (const sg of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(x + sg * 30, y - cat.r + 10); ctx.lineTo(x + sg * 80, y - cat.r - 40); ctx.lineTo(x + sg * 75, y - cat.r + 30); ctx.fill();
@@ -247,9 +268,41 @@ const fmt = (ms) => {
 };
 let trail = 100, lastDrawT = 0; // pale "damage trail" on the cat health bar
 
+const NONSENSE = ["Fireboll", "Qwaek", "D1sc0", "Blorp", "Spel?", "Fishball", "Glorb", "Zzzzt", "Ca-t?", "ERR_SPELL", "Quack", "Shockwav"];
+function glitchName(name, i, now) {
+  const lv = corruption();
+  if (!lv) return name;
+  const slot = Math.floor(now / 700), h = (slot * 7 + i * 13) % (lv === 1 ? 17 : 11);
+  return (lv === 1 ? h === 0 : h < 4) ? NONSENSE[(slot + i * 5) % NONSENSE.length] : name;
+}
+
+// "The cat is going crazy" call-out: shown for a while after each new phase, constantly in phase 3
+function drawChaosCall(now) {
+  const lv = corruption();
+  if (!lv) return;
+  if (!(lv === 2 || now - s.phaseAt < 5000 || now % 22000 < 3200)) return;
+  const msg = lv === 2 ? "THE CAT HAS LOST IT! RESTORE IT QUICK!" : "THE CAT IS GOING CRAZY! RESTORE IT!";
+  ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now / (lv === 2 ? 120 : 260));
+  label(msg, C.W / 2 + (lv === 2 ? (Math.random() - 0.5) * 3 : 0), 92, lv === 2 ? 26 : 22, RED);
+  ctx.globalAlpha = 1;
+}
+
 function drawHud(now) {
-  for (let i = 0; i < 3; i++) heart(34 + i * 34, 36, 10, i < s.playerHealth ? RED : "#cfcfcf");
-  txt(`TIME  ${fmt(s.roundMs)}`, 24, 68, 13, GREY, 600);
+  const lv = corruption(), amp = [0, 5, 30][lv];
+  for (let i = 0; i < 3; i++) {
+    // phase 2: hearts wobble. phase 3: they drift away from their spot
+    const ox = amp ? Math.sin(now / (lv > 1 ? 420 : 700) + i * 2.1) * amp : 0;
+    const oy = amp ? Math.cos(now / (lv > 1 ? 380 : 600) + i * 1.3) * amp - (lv > 1 ? 8 * (i + 1) : 0) : 0;
+    ctx.globalAlpha = lv > 1 ? 0.55 + 0.45 * Math.abs(Math.sin(now / 300 + i)) : 1;
+    heart(34 + i * 34 + ox, Math.max(14, 36 + oy), 10, i < s.playerHealth ? RED : "#cfcfcf");
+  }
+  ctx.globalAlpha = 1;
+  let shown = s.roundMs; // phase 2: the timer sometimes shows nonsense. phase 3: it counts backwards
+  if (s.mode === "play") {
+    if (lv === 2) shown = Math.max(0, s.p3Ms - (s.roundMs - s.p3Ms));
+    else if (lv === 1 && Math.floor(now / 1000) % 13 === 0) shown = (Math.floor(now / 90) * 7919) % 600000;
+  }
+  txt(`TIME  ${fmt(shown)}`, 24, 68, 13, GREY, 600);
   if (s.bestMs) txt(`BEST  ${fmt(s.bestMs)}`, 24, 86, 13, GREY, 600);
   if (current()) txt(`PLAYER  ${current().name}`, 24, s.bestMs ? 104 : 86, 13, GREY, 600);
 
@@ -272,10 +325,11 @@ function drawHud(now) {
   ];
   panel(32, C.H - 62, 1216, 48);
   const cell = 1216 / 6;
-  GUIDE.forEach(([name], i) => {
+  GUIDE.forEach(([name0], i) => {
+    const name = knows(SPELLS[i]) ? glitchName(name0, i, now) : "???";
     const x = 32 + i * cell, p = Math.max(0, Math.min(1, prog[i])), cd = i < 4;
     if (i) { ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x, C.H - 54, 1, 32); }
-    txt(name, x + 18, C.H - 35, 14, INK, 700);
+    txt(name, x + 18, C.H - 35, 14, name === "???" ? GREY : INK, 700);
     ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x + 18, C.H - 22, cell - 36, 3);
     ctx.fillStyle = cd ? (p >= 1 ? "#2fa84f" : "#9a9a9a") : BLUE;
     ctx.fillRect(x + 18, C.H - 22, (cell - 36) * p, 3);
@@ -299,7 +353,7 @@ function drawResultsPanels() {
     const played = p.wins + p.losses;
     [["Wins / losses", `${p.wins} / ${p.losses}`], ["Win rate", played ? Math.round((100 * p.wins) / played) + "%" : "-"],
      ["Best time", p.bestMs ? fmt(p.bestMs) : "-"], ["Win streak", `${p.streak}  (best ${p.bestStreak})`],
-     ["Flawless wins", String(p.flawless)]].forEach(([k, v], i) => {
+     ["Spells found", `${(p.found || []).length} / ${SPELLS.length}`]].forEach(([k, v], i) => {
       const y = 452 + i * 26;
       txt(k, LX + 22, y, 16, GREY, 500); txt(v, LX + LW - 22, y, 16, INK, 700, "right");
     });
@@ -364,16 +418,57 @@ function finishZoom(now) {
   return { z, x: Math.min(0, Math.max(C.W - C.W * z, tx - cat.x * z)), y: Math.min(0, Math.max(C.H - C.H * z, ty - cat.y * z)) };
 }
 
+// Quake tilts the screen a little, disco sways it (strength: SCREEN_WOBBLE in config.js)
+function worldWobble(now) {
+  const k = C.SCREEN_WOBBLE;
+  if (k <= 0) return null;
+  const qd = now - world.quakeAt;
+  let rot = 0, dy = 0, on = false;
+  if (qd >= 0 && qd < 900) { rot += 7 * k * Math.exp(-qd / 300) * Math.cos(qd / 110); on = true; }
+  if (now < s.distractedUntil) { rot += 2.2 * k * Math.sin(now / 170); dy += 7 * k * Math.sin(now / 95); on = true; }
+  return on ? { rot, sx: 1, sy: 1, dy } : null;
+}
+
+// Glitch bars while the decoy cat is visible, plus fake system pop-ups
+function drawGlitchOverlay(now) {
+  if (ghost.until > now) {
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? "rgba(47,125,225,0.10)" : "rgba(229,72,77,0.10)";
+      ctx.fillRect(0, Math.random() * C.H, C.W, 6 + Math.random() * 16);
+    }
+  }
+  for (const w of warn.list) {
+    const t = now - w.t0, life = w.until - w.t0;
+    ctx.font = `600 15px ${FONT}`;
+    const bw = ctx.measureText(w.text).width + 40, bh = 74;
+    const jx = corruption() > 1 && t < 300 ? (Math.random() - 0.5) * 8 : 0;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, t / 120) * (t > life - 300 ? Math.max(0, (life - t) / 300) : 1);
+    ctx.translate(w.x + jx, w.y);
+    panel(0, 0, bw, bh, 8);
+    ctx.fillStyle = "#222"; ctx.beginPath(); ctx.roundRect(0, 0, bw, 22, [8, 8, 0, 0]); ctx.fill();
+    txt("\u26a0  SYSTEM", 10, 15, 11, "#fff", 700);
+    txt("x", bw - 14, 15, 12, "#fff", 700, "center");
+    txt(w.text, 20, 52, 15, INK, 600);
+    ctx.restore();
+  }
+}
+
 // ---------- Main draw ----------
 export function draw(pts, now) {
   const dt = Math.min(0.1, Math.max(0, (now - lastDrawT) / 1000)); lastDrawT = now;
   if (!pts) smoothed = null;
   begin(front);
   const shk = now < fx.shakeUntil ? [(Math.random() - 0.5) * fx.shakeMag, (Math.random() - 0.5) * fx.shakeMag] : [0, 0];
-  const zm = finishZoom(now);
-  stage.style.transform = zm
-    ? `translate(${zm.x + shk[0]}px,${zm.y + shk[1]}px) scale(${zm.z})`
-    : shk[0] || shk[1] ? `translate(${shk[0]}px,${shk[1]}px)` : "";
+  const zm = finishZoom(now), wob = worldWobble(now), tf = [];
+  if (shk[0] || shk[1]) tf.push(`translate(${shk[0]}px,${shk[1]}px)`);
+  if (zm) tf.push(`translate(${zm.x}px,${zm.y}px) scale(${zm.z})`);
+  if (wob) tf.push(`translate(${C.W / 2}px,${C.H / 2 + wob.dy}px) rotate(${wob.rot}deg) scale(${wob.sx},${wob.sy}) translate(${-C.W / 2}px,${-C.H / 2}px)`);
+  stage.style.transform = tf.join(" ");
+  // phase 2 and 3: the background starts following your body
+  const lvb = corruption();
+  bgEl.style.transform = lvb && s.player
+    ? `translate(${(s.player.x - C.W / 2) * [0, 0.05, 0.22][lvb]}px,${(s.player.y - C.H / 2) * [0, 0.04, 0.16][lvb]}px) scale(${[1, 1.06, 1.3][lvb]})` : "";
 
   clearBack();
 
@@ -430,9 +525,14 @@ export function draw(pts, now) {
   }
 
   drawCat(now);
+  if (ghost.until > now && corruption()) {
+    place(ghostCat, ghost.x + (Math.random() - 0.5) * 8, ghost.y, 160 * cat.scale, { alpha: 0.45, filter: "hue-rotate(150deg) saturate(2) contrast(1.2)" });
+  }
+  fish.slice(0, fishSprites.length).forEach((f, i) => place(fishSprites[i], f.x, f.y, f.size, { rot: Math.sin(now / 300 + f.ph) * 0.35 }));
 
   // ----- front layer -----
   ctx = front;
+  drawGlitchOverlay(now);
   if (now < s.catShieldUntil) {
     ctx.strokeStyle = `rgba(47,125,225,${0.6 + 0.3 * Math.sin(now / 120)})`; ctx.lineWidth = 5;
     ctx.fillStyle = "rgba(47,125,225,0.12)";
@@ -475,6 +575,7 @@ export function draw(pts, now) {
   }
 
   drawHud(now);
+  drawChaosCall(now);
 
   // phase announcement
   const b = s.banner;
@@ -531,10 +632,12 @@ export function drawTitle(now, cta) {
   ctx = front;
   txt("Restore the Cat", C.W / 2, 150, 84, INK, 800, "center");
   txt("Cast spells with your body to tame the angry cat.", C.W / 2, 200, 24, GREY, 500, "center");
-  GUIDE.forEach(([name], i) => {
+  txt("Your body knows magic. Move around and discover your spells as you play!", 120, 248, 19, INK, 600);
+  GUIDE.forEach(([name0], i) => {
+    const name = knows(SPELLS[i]) ? name0 : "???";
     const x = 120 + (i % 2) * 340, y = 290 + Math.floor(i / 2) * 64;
-    ctx.fillStyle = INK; ctx.fillRect(x, y - 24, 4, 36);
-    txt(name, x + 18, y + 2, 24, INK, 700);
+    ctx.fillStyle = name === "???" ? "#c9c5bc" : INK; ctx.fillRect(x, y - 24, 4, 36);
+    txt(name, x + 18, y + 2, 24, name === "???" ? GREY : INK, 700);
   });
   const pl = current();
   panel(120, 500, 700, 76, 14);
@@ -549,6 +652,120 @@ export function drawTitle(now, cta) {
   txt(cta, 0, 8, 22, "#fff", 600, "center");
   ctx.restore();
   if (s.naming) drawNaming(now);
+  flushSprites();
+}
+
+// ---------- Story scenes ----------
+// A gif frozen on one frame (used by story scenes with `freezeAt`). Uses the browser's ImageDecoder where
+// available (picks the frame showing at that time); otherwise falls back to the gif's first frame.
+const STORY_SRC = { normal: "assets/normal.gif", attack: "assets/popcat.gif", spinning: "assets/spinning.gif", celebrate: "assets/celebrate.gif", shield: "assets/shield.gif" };
+const stills = {};
+function stillSprite(name, ms) {
+  const key = name + "@" + ms;
+  if (stills[key]) return stills[key];
+  const sp = (stills[key] = makeSprite(null));
+  const finish = (source, w, h) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").drawImage(source, 0, 0);
+    sp.el.src = c.toDataURL("image/png");
+  };
+  const fallback = () => {
+    const im = new Image();
+    im.onload = () => { try { finish(im, im.naturalWidth, im.naturalHeight); } catch { sp.el.src = STORY_SRC[name]; } };
+    im.src = STORY_SRC[name];
+  };
+  (async () => {
+    try {
+      if (typeof ImageDecoder === "undefined") throw new Error("no ImageDecoder");
+      const dec = new ImageDecoder({ data: await (await fetch(STORY_SRC[name])).arrayBuffer(), type: "image/gif" });
+      await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack.frameCount;
+      let t = 0, pick = 0;
+      for (let i = 0; i < n; i++) {
+        const { image } = await dec.decode({ frameIndex: i });
+        const d = (image.duration || 100000) / 1000;
+        image.close();
+        pick = i;
+        if (t + d > ms) break;
+        t += d;
+      }
+      const { image } = await dec.decode({ frameIndex: pick });
+      finish(image, image.displayWidth, image.displayHeight);
+      image.close();
+    } catch { fallback(); }
+  })();
+  return sp;
+}
+for (const sc of STORY) for (const it of sc.items) if (it.freezeAt != null) stillSprite(it.sprite, it.freezeAt); // preload
+
+const STORY_SPRITES = { normal: CAT.normal, attack: CAT.attack, spinning: CAT.spinning, hurt: CAT.hurt, shield: CAT.shield, celebrate: CAT.celebrate, disco: discoSprite, fire: fireSprites[0] };
+
+export function drawStory(scene, t, now, idx, total) {
+  stage.style.transform = ""; bgEl.style.transform = "";
+  begin(front); clearBack();                       // ctx = back canvas
+  let bgc = scene.bg;
+  for (const it of scene.items) if (it.type === "bg" && t >= it.at && t < (it.until ?? 1e9)) bgc = it.color;
+  if (bgc) { ctx.fillStyle = bgc; ctx.fillRect(0, 0, C.W, C.H); }
+
+  const on = (it) => t >= it.at && t < (it.until ?? 1e9);
+  let fi = 0;
+  for (const it of scene.items) {
+    if (!on(it)) continue;
+    const lt = t - it.at;
+    if (it.type === "glow") {
+      const r = it.r * (it.pulse ? 1 + 0.08 * Math.sin(now / 200) : 1), g = ctx.createRadialGradient(it.x, it.y, 10, it.x, it.y, r);
+      g.addColorStop(0, it.color + "0.55)"); g.addColorStop(1, it.color + "0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(it.x, it.y, r, 0, Math.PI * 2); ctx.fill();
+    } else if (it.type === "sprite") {
+      const sp = it.freezeAt != null ? stillSprite(it.sprite, it.freezeAt) : STORY_SPRITES[it.sprite];
+      if (!sp) continue;
+      const sh = it.shake || 0, w = it.w * (1 + (it.zoom || 0) * Math.min(1, t / scene.dur));
+      place(sp, it.x + (Math.random() - 0.5) * sh * 2, it.y + (Math.random() - 0.5) * sh * 2 + (it.bob ? Math.sin(now / 300) * it.bob : 0), w,
+        { rot: it.tilt ? Math.sin(now / 400) * it.tilt : 0, flip: it.flip, filter: it.filter, alpha: Math.min(1, lt / 250) });
+    } else if (it.type === "swarm") {
+      for (let i = 0; i < it.n && fi < fishSprites.length; i++) {
+        let x, y;
+        if (it.mode === "orbit") {
+          const a = (i / it.n) * Math.PI * 2 + (lt / 1000) * (it.speed || 0.8);
+          x = it.cx + Math.cos(a) * it.rx; y = it.cy + Math.sin(a) * it.ry;
+        } else {
+          y = (((lt / 1000) * (260 + (i % 5) * 70) + i * 131) % (C.H + 160)) - 80; x = (i * 197) % C.W;
+        }
+        place(fishSprites[fi++], x, y, it.w + (i % 3) * 14, { rot: Math.sin(now / 300 + i) * 0.4, alpha: Math.min(1, lt / 250) });
+      }
+    }
+  }
+
+  ctx = front;
+  for (const it of scene.items) {
+    if (!on(it)) continue;
+    const lt = t - it.at;
+    if (it.type === "flash" && lt < 200) { ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - lt / 200)})`; ctx.fillRect(0, 0, C.W, C.H); }
+    if (it.type !== "text") continue;
+    const str = it.typed ? it.text.slice(0, Math.max(0, Math.floor(lt / (it.speed || 40)))) : it.text;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, lt / 200);
+    ctx.font = `${it.weight || 800} ${it.size}px ${FONT}`;
+    const full = ctx.measureText(it.text).width;
+    ctx.translate(it.x ?? C.W / 2, it.y);
+    if (it.slam) {
+      const k = 1 + 0.7 * Math.max(0, 1 - lt / 220);
+      ctx.scale(k, k);
+      if (lt < 260) ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+    }
+    ctx.textAlign = "left"; ctx.fillStyle = it.color || "#fff"; ctx.fillText(str, -full / 2, 0);
+    ctx.restore();
+  }
+
+  // fade through black between scenes (unless the scene is a hard-cut montage)
+  if (scene.fade !== false) {
+    const a = Math.max(0, 1 - t / 300, (t - (scene.dur - 350)) / 350);
+    if (a > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; ctx.fillRect(0, 0, C.W, C.H); }
+  }
+  // cinematic letterbox bars + progress + hint
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, C.W, 56); ctx.fillRect(0, C.H - 56, C.W, 56);
+  for (let i = 0; i < total; i++) { ctx.fillStyle = i <= idx ? "#ffffff" : "#444"; ctx.fillRect(C.W / 2 - total * 14 + i * 28, C.H - 40, 22, 3); }
+  txt("Enter or click: next      Esc: skip", C.W / 2, C.H - 14, 13, "#777", 500, "center");
   flushSprites();
 }
 

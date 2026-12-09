@@ -3,6 +3,17 @@ import { s, cat } from "./state.js";
 import { dist } from "./utils.js";
 import { play, playFor } from "./sounds.js";
 import { popup, burst } from "./fx.js";
+import { discover as markFound, allFound } from "./players.js";
+import { startFishRain } from "./glitch.js";
+
+const SPELL_NAMES = { fireball: "Fireball", shockwave: "Shockwave", quake: "Quake", disco: "Disco", block: "Block", dodge: "Dodge" };
+// First time this player casts a spell: reveal its name in the spell bar
+export function discover(key) {
+  if (markFound(key)) {
+    popup("DISCOVERED: " + SPELL_NAMES[key].toUpperCase(), C.W / 2, 190, "#2fa84f", 38);
+    if (allFound()) startFishRain(performance.now()); // found every spell
+  }
+}
 
 // Cooldown gate: own cooldown + shared global cooldown. Shows RECHARGING if you try too early.
 export function ready(now, last, cd) {
@@ -43,6 +54,7 @@ function orbAndLaunch(pts, now, dt) {
     spawn(s.orbPos.x, s.orbPos.y, C.PLAYER_FIREBALL_SPEED, "launch", C.LAUNCH_HOMING);
     s.lastLaunch = now;
     markCast(now);
+    discover("fireball");
     s.lastOrbTime = -99999;
     play("launch");
     popup("FIREBALL!", s.orbPos.x, s.orbPos.y - 40, "#ffd84d");
@@ -70,6 +82,7 @@ function dance(pts, now, dt, active) {
       s.lastDance = now;
       s.danceSince = null;
       playFor("disco", C.DISTRACT_MS);
+      discover("disco");
       popup("DISCO TIME!", C.DISCO_X, C.DISCO_Y + 120, "#ff7bff", 44);
       burst(C.DISCO_X, C.DISCO_Y, "#fff59d", 24);
     }

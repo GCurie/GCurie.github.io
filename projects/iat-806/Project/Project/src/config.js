@@ -98,3 +98,10 @@ export const KILL_HITSTOP_MS = 220;      // dramatic freeze on the last hit
 export const FINISH_MS = 2400;           // length of the slow-motion zoom before the results screen
 export const FINISH_ZOOM = 1.6;          // how far the camera zooms in on the cat
 export const FINISH_SLOWMO_SCALE = 0.2;  // world speed during the finish (1 = normal)
+
+// ---- Fish rain (rare surprise) ----
+export const FISH_CHANCE = 0.012;  // chance per fireball hit (max once per round). Also: flawless win, or finding all 6 spells.
+export const FISH_COUNT = 44;      // how many fish fall
+
+// ---- Screen wobble (quake tilt, disco sway) ----
+export const SCREEN_WOBBLE = 0.3;  // 0 = never tilt/sway the screen, 1 = full strength

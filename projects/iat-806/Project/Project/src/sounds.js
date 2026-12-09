@@ -11,6 +11,7 @@ const FILES = {
   block: "sounds/block.mp3",         // you defend (block, duck or dodge)
   telegraph: "sounds/telegraph.mp3", // you lose all 3 hearts
   win2: "sounds/win2.mp3",           // you win (first 3 seconds only)
+  fish: "sounds/fish.mp3",           // optional: rare fish rain
   endofgame: "sounds/endofgame.mp3", // soundtrack: title screen and results screen
 };
 const audio = {};

@@ -7,8 +7,10 @@ import { updateMoves, resetMoves } from "./moves.js";
 import { updateCat, updateAttack, pauseAttacks, resetCatFight } from "./cat.js";
 import { updateProjectiles, updateRings } from "./projectiles.js";
 import { updateFx, burst } from "./fx.js";
+import { updateGlitch, updateFish, resetGlitch, startFishRain } from "./glitch.js";
 import { initSounds, play, playFor, startMusic, stopMusic } from "./sounds.js";
-import { draw, drawMessage, drawTitle } from "./render.js";
+import { draw, drawMessage, drawTitle, drawStory } from "./render.js";
+import { STORY } from "./story.js";
 
 window.addEventListener("keydown", (e) => { if (!s.naming && e.key.toLowerCase() === "d") s.debug = !s.debug; });
 
@@ -35,6 +37,7 @@ function namingKey(e) {
 function playerKey(e) {
   if (e.key === "ArrowLeft") P.cycle(-1);
   else if (e.key === "ArrowRight") P.cycle(1);
+  else if (e.shiftKey && e.key.toLowerCase() === "r") P.resetFound();
   else if (e.key.toLowerCase() === "n") s.naming = { text: "" };
   else return false;
   syncPlayer();
@@ -65,6 +68,37 @@ function titleScreen() {
   });
 }
 
+// Opening story: a few short scenes. Enter / click = next scene, Esc = skip all.
+function playStory() {
+  return new Promise((res) => {
+    let idx = 0, t0 = performance.now(), done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", next);
+      res();
+    };
+    const next = () => { if (++idx >= STORY.length) finish(); else t0 = performance.now(); };
+    const onKey = (e) => {
+      if (e.repeat) return;
+      if (e.key === "Escape") finish();
+      else if (isGo(e) || e.key === "ArrowRight") { e.preventDefault(); next(); }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("click", next);
+    const frame = () => {
+      if (done) return;
+      if (performance.now() - t0 >= STORY[idx].dur) next();
+      if (done) return;
+      const now = performance.now();
+      drawStory(STORY[idx], now - t0, now, idx, STORY.length);
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
+}
+
 // World speed during the killing-blow slow motion (eases back to normal at the end)
 const finishScale = (now) => {
   const left = C.FINISH_MS - (now - s.finishAt);
@@ -86,6 +120,7 @@ function startFinish(now) {
   s.mode = "finish"; s.finishAt = now;
   s.attack = null; s.laser = null; s.banner = null; s.catShieldUntil = 0;
   playFor("win2", 3000); // first 3 seconds only
+  if (s.playerHealth >= 3) startFishRain(now); // flawless win: it rains fish
 }
 
 // Starts a round with the 3-2-1-FIGHT countdown
@@ -97,6 +132,7 @@ function restartRound(now) {
   s.lastLaunch = s.lastClap = s.lastJump = s.lastDance = s.lastCast = -99999; s.projectiles = []; s.rings = [];
   s.distractedUntil = 0; s.nextAttackAt = now + C.INTRO_MS + 4000;
   resetCatFight(now);
+  resetGlitch();
 }
 
 // Calibration: head, hands and feet must all be inside the frame
@@ -123,12 +159,15 @@ async function start() {
   initSounds();
   startMusic();
 
+  // Load the camera and pose model in the background while the story plays
+  let poseErr = null;
+  const poseReady = initPose().catch((e) => { poseErr = e; });
+  await playStory();
   drawMessage("Loading camera and pose model... (allow the camera if asked)");
-  try {
-    await initPose();
-  } catch (e) {
-    console.error(e);
-    drawMessage("Startup error: " + e.message + " (see console, F12)");
+  await poseReady;
+  if (poseErr) {
+    console.error(poseErr);
+    drawMessage("Startup error: " + poseErr.message + " (see console, F12)");
     return;
   }
   s.mode = "calibrate"; // soundtrack keeps playing until you are in position
@@ -211,6 +250,8 @@ async function start() {
     updateProjectiles(now, dt);
     updateRings(now, dt);
     updateFx(dt);
+    updateGlitch(now);
+    updateFish(dt);
     draw(pts, now);
     requestAnimationFrame(loop);
   }

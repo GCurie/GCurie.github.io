@@ -3,6 +3,7 @@ import { s, cat } from "./state.js";
 import { dist } from "./utils.js";
 import { play } from "./sounds.js";
 import { popup, burst, shake, dustPuff, comic } from "./fx.js";
+import { trigger, fishLuck } from "./glitch.js";
 
 const DAMAGE = { quake: C.JUMP_DAMAGE };
 
@@ -38,6 +39,7 @@ export function updateProjectiles(now, dt) {
         burst(p.x, p.y, "#4cc9f0", 12);
         popup("BLOCKED", cat.x - 120, cat.y - 90, "#111", 34);
       } else {
+        if (p.type === "launch") { trigger("balloon", now); fishLuck(now); } // cat puffs up like a balloon
         hitCat(DAMAGE[p.type] ?? C.HIT_DAMAGE, now, "#f5a623", p.type === "quake" ? "boom" : "pow");
       }
     }
@@ -54,6 +56,7 @@ export function updateRings(now, dt) {
       // Clap does no damage: it breaks the shield and staggers the cat (interrupting any wind-up).
       const shielded = now < s.catShieldUntil;
       s.catShieldUntil = 0;
+      trigger("stretch", now); // cat stretches like rubber
       cat.staggerUntil = now + (shielded ? C.STAGGER_MS : C.CLAP_STAGGER_MS);
       if (s.attack?.phase === "telegraph") s.attack = null;
       if (s.laser?.phase === "charge") s.laser = null;

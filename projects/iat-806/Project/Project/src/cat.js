@@ -2,6 +2,8 @@ import * as C from "./config.js";
 import { s, cat } from "./state.js";
 import { play } from "./sounds.js";
 import { popup, burst, shake, comic } from "./fx.js";
+import { discover } from "./spells.js";
+import { trigger } from "./glitch.js";
 
 const rand = (r) => r[0] + Math.random() * (r[1] - r[0]);
 const phaseOf = (h) => (h > C.PHASE2_HP ? 1 : h > C.PHASE3_HP ? 2 : 3);
@@ -30,10 +32,12 @@ export function updateCat(now, dt) {
         until: now + 2000,
         sub:
           ph === 2
-            ? "The cat is faster and smaller"
+            ? "The cat is going crazy. Restore it quick!"
             : "Laser incoming. Dance to escape!",
       };
       s.slowUntil = now + C.SLOWMO_MS;
+      s.phaseAt = now;
+      if (ph === 3) s.p3Ms = s.roundMs;
       shake(now, 14, 450);
       burst(cat.x, cat.y, "#e5484d", 30);
       s.attack = null;
@@ -47,6 +51,7 @@ export function updateCat(now, dt) {
     s.catShieldUntil = 0;
     return;
   }
+  if (now < cat.staggerUntil) return; // stunned: no moving, no new shield
 
   if (
     s.phase < 3 &&
@@ -84,7 +89,7 @@ function hurtPlayer(now, x, y) {
 
 // Phase 3: a laser that tracks you. Ducking, blocking and sidestepping don't work: dance!
 function updateLaser(now, px, py) {
-  if (!s.laser && now > s.nextAttackAt && now >= s.catShieldUntil)
+  if (!s.laser && now > s.nextAttackAt && now >= s.catShieldUntil && now >= cat.staggerUntil)
     s.laser = { phase: "charge", startedAt: now, lastTick: 0, tx: px, ty: py };
   const L = s.laser;
   if (!L) return;
@@ -131,7 +136,7 @@ export function updateAttack(pts, now, dt, active) {
     return;
   }
 
-  if (!s.attack && now > s.nextAttackAt && now >= s.catShieldUntil) {
+  if (!s.attack && now > s.nextAttackAt && now >= s.catShieldUntil && now >= cat.staggerUntil) {
     s.attack = {
       phase: "telegraph",
       startedAt: now,
@@ -158,6 +163,8 @@ export function updateAttack(pts, now, dt, active) {
         py = hipY - 130;
       if (blocking || ducking || sidestepped) {
         play("block");
+        discover(blocking ? "block" : "dodge");
+        if (blocking) trigger("wall", now); // invisible wall the cat bonks into
         popup(
           blocking ? "BLOCKED" : ducking ? "DUCKED" : "DODGED",
           px,

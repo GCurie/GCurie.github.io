@@ -1,7 +1,8 @@
 import * as C from "./config.js";
 import { s } from "./state.js";
 import { dist } from "./utils.js";
-import { spawn } from "./spells.js";
+import { spawn, ready, markCast, discover } from "./spells.js";
+import { trigger } from "./glitch.js";
 import { play } from "./sounds.js";
 import { popup, dustPuff } from "./fx.js";
 
@@ -13,10 +14,12 @@ function clap(pts, now) {
   s.wristDistHist.push({ d, t: now });
   s.wristDistHist = s.wristDistHist.filter((e) => now - e.t < C.CLAP_WINDOW_MS);
   const widest = Math.max(...s.wristDistHist.map((e) => e.d));
-  if (!s.orbHeld && d < sw * C.CLAP_CLOSE && widest > sw * C.CLAP_OPEN && now - s.lastClap > C.CLAP_COOLDOWN_MS) {
+  if (!s.orbHeld && d < sw * C.CLAP_CLOSE && widest > sw * C.CLAP_OPEN && ready(now, s.lastClap, C.CLAP_COOLDOWN_MS)) {
     const x = (lw.x + rw.x) / 2, y = (lw.y + rw.y) / 2;
     s.rings.push({ x, y, r: 20, hit: false });
     s.lastClap = now;
+    markCast(now);
+    discover("shockwave");
     s.wristDistHist = [];
     play("clap");
     popup("CLAP!", x, y - 40, "#a5d8ff");
@@ -30,10 +33,13 @@ function jump(pts, now) {
   s.hipYHist = s.hipYHist.filter((e) => now - e.t < C.JUMP_WINDOW_MS);
   const lowest = Math.max(...s.hipYHist.map((e) => e.y));
   const justDucked = now - s.lastDuckTime < 700;
-  if (!justDucked && lowest - hipY > C.JUMP_RISE_PX && now - s.lastJump > C.JUMP_COOLDOWN_MS) {
-    const floorY = Math.max(pts[27].y, pts[28].y);
-    spawn(s.player.x, floorY, 700, "quake", C.JUMP_HOMING);
+  if (!justDucked && lowest - hipY > C.JUMP_RISE_PX && ready(now, s.lastJump, C.JUMP_COOLDOWN_MS)) {
+    const floorY = s.figFloorY ?? Math.max(pts[27].y, pts[28].y);
+    spawn(s.player.x, floorY, C.QUAKE_SPEED, "quake", C.JUMP_HOMING);
     s.lastJump = now;
+    markCast(now);
+    discover("quake");
+    trigger("quake", now); // screen tilts
     s.hipYHist = [];
     play("jump");
     const lx = s.player.x;
