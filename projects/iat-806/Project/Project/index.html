@@ -7,21 +7,24 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <style>
-      body { margin: 0; background: #0d0b1f; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #f2efe9; overflow: hidden; }
+      #fit { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: center; }
       #stage { position: relative; width: 1280px; height: 720px; background: #f2efe9; }
-      #bg { object-fit: cover; }
       #stage > * { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+      #bg { object-fit: cover; }
       #gifs, #fg { pointer-events: none; }
     </style>
   </head>
   <body>
     <video id="video" autoplay playsinline style="display: none"></video>
     <!-- layers: paper background -> back canvas -> animated gifs -> front canvas (HUD, popups) -->
-    <div id="stage">
-      <img id="bg" src="assets/background.gif" alt="" />
-      <canvas id="canvas" width="1280" height="720"></canvas>
-      <div id="gifs"></div>
-      <canvas id="fg" width="1280" height="720"></canvas>
+    <div id="fit">
+      <div id="stage">
+        <img id="bg" src="assets/background.gif" alt="" />
+        <canvas id="canvas" width="1280" height="720"></canvas>
+        <div id="gifs"></div>
+        <canvas id="fg" width="1280" height="720"></canvas>
+      </div>
     </div>
     <script type="module" src="./src/main.js"></script>
   </body>

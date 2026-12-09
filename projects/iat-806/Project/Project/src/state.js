@@ -1,7 +1,7 @@
 import * as C from "./config.js";
 
 export const cat = {
-  x: C.CAT_X, y: C.H / 2, r: 90, health: 100,
+  x: C.CAT_X, y: C.H / 2, r: 55, health: 100,
   ty: C.H / 2, retargetAt: 0, hitUntil: 0, scale: 1,
 };
 
@@ -13,7 +13,9 @@ export const s = {
   lastOrbTime: -99999, lastLaunch: -99999,
   prevExt: null, prevT: performance.now(), thrustSpeed: 0,
   restoredAt: null, wins: 0, debug: false,
-  mode: "play", result: null, overAt: 0, musicOn: false, phase: 1, laser: null,
+  mode: "calibrate", introAt: 0, freezeUntil: 0, slowUntil: 0, banner: null,
+  roundMs: 0, bestMs: 0, newBest: false, skipCal: false, calOkSince: null,
+  cal: { head: false, hands: false, feet: false, progress: 0 }, result: null, overAt: 0, musicOn: false, phase: 1, laser: null,
   catShieldUntil: 0, nextShieldAt: performance.now() + 8000, reactUntil: 0,
   lastClap: -99999, wristDistHist: [],
   lastJump: -99999, hipYHist: [], lastDuckTime: -99999,

@@ -11,9 +11,10 @@ function hitCat(dmg, now, color, sticker) {
   cat.health -= dmg;
   cat.hitUntil = now + 500; // crying cat shows for half a second
   play("hit");
+  s.freezeUntil = now + C.HITSTOP_MS; // hit-stop
   burst(cat.x - 40, cat.y, color, 14);
   comic(sticker, cat.x - 70, cat.y - 20);
-  popup("-" + dmg, cat.x - 40, cat.y - 130, "#e5484d", 40);
+  popup("-" + dmg, cat.x - 40, cat.y - 90, "#e5484d", 40);
   shake(now, 6, 150);
   if (cat.health <= 0) burst(cat.x, cat.y, "#8ce99a", 50);
 }
@@ -30,7 +31,7 @@ export function updateProjectiles(now, dt) {
       p.dead = true;
       if (now < s.catShieldUntil) {
         burst(p.x, p.y, "#4cc9f0", 12);
-        popup("BLOCKED", cat.x - 120, cat.y - 130, "#111", 34);
+        popup("BLOCKED", cat.x - 120, cat.y - 90, "#111", 34);
       } else {
         hitCat(DAMAGE[p.type] ?? C.HIT_DAMAGE, now, "#f5a623", p.type === "quake" ? "boom" : "pow");
       }
@@ -48,7 +49,7 @@ export function updateRings(now, dt) {
       if (now < s.catShieldUntil) {
         s.catShieldUntil = 0;
         burst(cat.x, cat.y, "#4cc9f0", 30);
-        popup("SHIELD BROKEN", cat.x - 120, cat.y - 150, "#111", 34);
+        popup("SHIELD BROKEN", cat.x - 120, cat.y - 100, "#111", 34);
       }
       hitCat(C.CLAP_DAMAGE, now, "#4cc9f0", "pow");
     }

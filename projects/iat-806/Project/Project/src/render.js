@@ -3,8 +3,25 @@ import { s, cat } from "./state.js";
 import { fx } from "./fx.js";
 
 // Layers: paper background <img> -> `back` canvas -> animated GIFs -> `front` canvas (HUD, popups)
-const back = document.getElementById("canvas").getContext("2d");
-const front = document.getElementById("fg").getContext("2d");
+const backEl = document.getElementById("canvas"), frontEl = document.getElementById("fg");
+const back = backEl.getContext("2d"), front = frontEl.getContext("2d");
+const fit = document.getElementById("fit");
+
+// Render the canvases at the screen's real pixel density so text and lines are sharp
+let ratio = 1;
+function resize() {
+  const f = Math.min(innerWidth / C.W, innerHeight / C.H);
+  fit.style.transform = `translate(-50%,-50%) scale(${f})`;
+  ratio = Math.min(3, (window.devicePixelRatio || 1) * f);
+  for (const el of [backEl, frontEl]) { el.width = Math.round(C.W * ratio); el.height = Math.round(C.H * ratio); }
+}
+resize();
+window.addEventListener("resize", resize);
+function begin(c) {
+  c.setTransform(ratio, 0, 0, ratio, 0, 0);
+  c.imageSmoothingQuality = "high";
+  c.clearRect(0, 0, C.W, C.H);
+}
 const stage = document.getElementById("stage");
 const layer = document.getElementById("gifs");
 let ctx = back;
@@ -46,7 +63,6 @@ const CAT = {
   spinning: makeSprite("assets/spinning.gif"), hurt: makeSprite("assets/cryingcat.png"),
   shield: makeSprite("assets/shield.gif"), celebrate: makeSprite("assets/celebrate.gif"),
 };
-const thumbs = makeSprite("assets/screaming.png");
 const discoSprite = makeSprite("assets/discoball.gif");
 const fireSprites = Array.from({ length: 6 }, () => makeSprite("assets/fireball.gif"));
 const titleCat = makeSprite("assets/normal.gif");
@@ -58,11 +74,9 @@ const circle = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx
 function txt(str, x, y, size, color, weight = 500, align = "left") {
   ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
-// Bold text with a soft white halo so it stays readable over art
+// Bold text (plain, no outline)
 function label(str, x, y, size, fill, align = "center", weight = 800) {
-  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(4, size * 0.18); ctx.strokeStyle = "rgba(255,255,255,0.9)";
-  ctx.strokeText(str, x, y); ctx.fillStyle = fill; ctx.fillText(str, x, y);
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.fillStyle = fill; ctx.fillText(str, x, y);
 }
 function panel(x, y, w, h, r = 12) {
   ctx.save();
@@ -84,21 +98,21 @@ function drawOrb(x, y, r, alpha = 1) {
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI * 2); ctx.fill();
 }
 
-function clearBack() { ctx = back; back.clearRect(0, 0, C.W, C.H); }
+function clearBack() { ctx = back; begin(back); }
 
 // ---------- Stick figure (black, face follows tracked landmarks) ----------
-const BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[15,19],[16,20],[27,31],[28,32]];
 function drawStickFigure(pts) {
   const earD = Math.hypot(pts[7].x - pts[8].x, pts[7].y - pts[8].y);
   const head = { x: (pts[7].x + pts[8].x) / 2, y: (pts[7].y + pts[8].y) / 2 };
   const R = Math.max(28, earD * 0.7);
-  const sm = { x: (pts[11].x + pts[12].x) / 2, y: (pts[11].y + pts[12].y) / 2 };
-  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = INK; ctx.lineWidth = 8;
+  const neck = { x: (pts[11].x + pts[12].x) / 2, y: (pts[11].y + pts[12].y) / 2 };
+  const hip = { x: (pts[23].x + pts[24].x) / 2, y: (pts[23].y + pts[24].y) / 2 };
+  const limbs = [[neck, pts[13], pts[15]], [neck, pts[14], pts[16]], [hip, pts[25], pts[27]], [hip, pts[26], pts[28]]];
+  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = INK; ctx.lineWidth = 7;
   ctx.beginPath();
-  for (const [a, b] of BONES) { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }
-  ctx.moveTo(sm.x, sm.y); ctx.lineTo(head.x, head.y + R);
+  ctx.moveTo(head.x, head.y + R); ctx.lineTo(hip.x, hip.y); // spine
+  for (const [a, b, c] of limbs) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); }
   ctx.stroke();
-  for (const i of [11, 12, 13, 14, 23, 24, 25, 26]) circle(pts[i].x, pts[i].y, 6, INK);
 
   // Head outline (not filled)
   ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(head.x, head.y, R, 0, Math.PI * 2); ctx.stroke();
@@ -154,9 +168,9 @@ function drawCat(now) {
   const st = catState(now), winding = s.attack?.phase === "telegraph" || s.laser?.phase === "charge";
   const x = cat.x + (winding ? Math.sin(now / 25) * 5 : 0), y = cat.y + Math.sin(now / 220) * 6;
   if (winding) {
-    const g = ctx.createRadialGradient(x, y, 20, x, y, 190 * cat.scale);
+    const g = ctx.createRadialGradient(x, y, 20, x, y, 120 * cat.scale);
     g.addColorStop(0, "rgba(229,72,77,0.5)"); g.addColorStop(1, "rgba(229,72,77,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 190 * cat.scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 120 * cat.scale, 0, Math.PI * 2); ctx.fill();
   }
   if (!place(CAT[st], x, y, C.CAT_SPRITE_WIDTH[st] * cat.scale, { flip: C.CAT_SPRITE_FLIP[st] })) {
     circle(x, y, cat.r, "#e8590c");
@@ -189,42 +203,98 @@ const GUIDE = [
   ["Fireball", "Hands up, then thrust"], ["Shockwave", "Clap"], ["Quake", "Jump"],
   ["Disco", "Dance"], ["Block", "Cross your arms"], ["Dodge", "Duck or step aside"],
 ];
-function drawHud() {
-  for (let i = 0; i < 3; i++) heart(34 + i * 34, 36, 10, i < s.playerHealth ? RED : "#cfcfcf");
-  txt(`Cats restored  ${s.wins}`, 24, 72, 14, GREY, 500);
+const fmt = (ms) => {
+  const d = Math.floor(ms / 100);
+  return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, "0")}.${d % 10}`;
+};
+let trail = 100, lastDrawT = 0; // pale "damage trail" on the cat health bar
 
-  // Cat HP: top centre so it never covers the cat's path
+function drawHud(now) {
+  for (let i = 0; i < 3; i++) heart(34 + i * 34, 36, 10, i < s.playerHealth ? RED : "#cfcfcf");
+  txt(`TIME  ${fmt(s.roundMs)}`, 24, 68, 13, GREY, 600);
+  if (s.bestMs) txt(`BEST  ${fmt(s.bestMs)}`, 24, 86, 13, GREY, 600);
+
+  // Cat health: top centre so it never covers the cat's path
   const bw = 440, bx = (C.W - bw) / 2, by = 44;
-  txt("CAT", bx, by - 10, 13, GREY, 700);
+  txt("CAT HEALTH", bx, by - 10, 13, GREY, 700);
   txt(`PHASE ${s.phase}`, bx + bw, by - 10, 13, INK, 700, "right");
   ctx.fillStyle = "rgba(0,0,0,0.14)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, 10, 5); ctx.fill();
-  const frac = Math.max(cat.health, 0) / 100;
+  const frac = Math.max(cat.health, 0) / 100, tfrac = Math.max(trail, 0) / 100;
+  if (tfrac > 0) { ctx.fillStyle = "rgba(229,72,77,0.35)"; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(10, bw * tfrac), 10, 5); ctx.fill(); }
   if (frac > 0) { ctx.fillStyle = RED; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(10, bw * frac), 10, 5); ctx.fill(); }
   ctx.fillStyle = "#f2efe9";
   for (const mark of [C.PHASE2_HP, C.PHASE3_HP]) ctx.fillRect(bx + (bw * mark) / 100 - 1, by, 2, 10);
 
-  panel(32, C.H - 60, 1216, 44);
+  // Spell guide with cooldown bars (green = ready, blue = active)
+  const prog = [
+    (now - s.lastLaunch) / C.LAUNCH_COOLDOWN_MS, (now - s.lastClap) / C.CLAP_COOLDOWN_MS,
+    (now - s.lastJump) / C.JUMP_COOLDOWN_MS, (now - s.lastDance) / C.DANCE_COOLDOWN_MS,
+    now < s.blockUntil ? 1 : 0, now - s.lastDuckTime < 400 ? 1 : 0,
+  ];
+  panel(32, C.H - 62, 1216, 48);
+  const cell = 1216 / 6;
   GUIDE.forEach(([name, how], i) => {
-    const x = 32 + i * (1216 / 6);
-    if (i) { ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x, C.H - 50, 1, 24); }
-    txt(name, x + 18, C.H - 37, 14, INK, 700);
-    txt(how, x + 18, C.H - 22, 12, GREY, 500);
+    const x = 32 + i * cell, p = Math.max(0, Math.min(1, prog[i])), cd = i < 4;
+    if (i) { ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x, C.H - 54, 1, 32); }
+    txt(name, x + 18, C.H - 43, 14, INK, 700);
+    txt(how, x + 18, C.H - 28, 12, GREY, 500);
+    ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x + 18, C.H - 22, cell - 36, 3);
+    ctx.fillStyle = cd ? (p >= 1 ? "#2fa84f" : "#9a9a9a") : BLUE;
+    ctx.fillRect(x + 18, C.H - 22, (cell - 36) * p, 3);
   });
 
   if (s.debug) {
-    txt(`thrust ${s.thrustSpeed.toFixed(2)} (> ${C.THRUST_SPEED})`, 24, C.H - 100, 15, INK);
-    txt(`dance  ${s.danceEnergy.toFixed(2)} (> ${C.DANCE_ENERGY})`, 24, C.H - 80, 15, INK);
+    txt(`thrust ${s.thrustSpeed.toFixed(2)} (> ${C.THRUST_SPEED})`, 24, C.H - 110, 15, INK);
+    txt(`dance  ${s.danceEnergy.toFixed(2)} (> ${C.DANCE_ENERGY})`, 24, C.H - 90, 15, INK);
   }
 }
 
+function drawCalibration() {
+  const x0 = 60, c = s.cal;
+  label("Get in position", x0, 110, 48, INK, "left");
+  txt("Step back until your whole body is in view.", x0, 148, 20, GREY, 500);
+  panel(x0, 180, 360, 190, 16);
+  [["Head", c.head], ["Hands", c.hands], ["Feet", c.feet]].forEach(([name, ok], i) => {
+    const y = 226 + i * 54;
+    ctx.beginPath(); ctx.arc(x0 + 40, y, 14, 0, Math.PI * 2); ctx.fillStyle = ok ? "#2fa84f" : "#d4d4d4"; ctx.fill();
+    if (ok) {
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(x0 + 33, y); ctx.lineTo(x0 + 39, y + 6); ctx.lineTo(x0 + 48, y - 5); ctx.stroke();
+    }
+    txt(name, x0 + 70, y + 7, 22, ok ? INK : GREY, 600);
+  });
+  ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.beginPath(); ctx.roundRect(x0, 392, 360, 8, 4); ctx.fill();
+  if (c.progress > 0) { ctx.fillStyle = "#2fa84f"; ctx.beginPath(); ctx.roundRect(x0, 392, Math.max(8, 360 * c.progress), 8, 4); ctx.fill(); }
+  txt(c.progress > 0 ? "Hold still..." : "Waiting for everything to be in frame", x0, 426, 16, GREY, 500);
+  txt("Press any key to skip", C.W / 2, C.H - 36, 15, GREY, 500, "center");
+}
+
+const shadow = (x, y, rx, ry, a) => {
+  ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+};
+
 // ---------- Main draw ----------
 export function draw(pts, now) {
-  front.clearRect(0, 0, C.W, C.H);
+  const dt = Math.min(0.1, Math.max(0, (now - lastDrawT) / 1000)); lastDrawT = now;
+  begin(front);
   stage.style.transform = now < fx.shakeUntil
     ? `translate(${(Math.random() - 0.5) * fx.shakeMag}px,${(Math.random() - 0.5) * fx.shakeMag}px)` : "";
 
   clearBack();
+
+  // Calibration screen: just you and the checklist
+  if (s.mode === "calibrate") {
+    if (pts) drawStickFigure(pts);
+    ctx = front; drawCalibration(); flushSprites();
+    return;
+  }
+
   if (now < s.distractedUntil) drawDiscoBack(now);
+
+  // soft floor shadows
+  if (pts) shadow(s.player.x, Math.max(pts[27].y, pts[28].y) + 8, 55, 11, 0.16);
+  const cw = C.CAT_SPRITE_WIDTH[catState(now)] * cat.scale;
+  shadow(cat.x, cat.y + cw * 0.42, cw * 0.3, cw * 0.07, 0.14);
 
   for (const d of fx.dust) {
     ctx.fillStyle = `rgba(110,100,90,${(d.life / d.max) * 0.4})`;
@@ -255,30 +325,25 @@ export function draw(pts, now) {
   for (const p of s.projectiles) {
     if (p.type === "quake") {
       ctx.fillStyle = "#8a5a2b"; ctx.beginPath(); ctx.ellipse(p.x, p.y, 44, 16, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (!place(fireSprites[fi++], p.x, p.y, 120, { flip: C.FIREBALL_FLIP })) {
+    } else if (!place(fireSprites[fi++], p.x, p.y, 90, { flip: C.FIREBALL_FLIP })) {
       drawOrb(p.x, p.y, 28); circle(p.x, p.y, 12, "#fff7c2");
     }
   }
   const a = s.attack;
-  if (a?.phase === "fly" && !place(fireSprites[fi++], a.x, a.y, 130, { flip: !C.FIREBALL_FLIP, filter: "hue-rotate(200deg) saturate(1.4)" })) {
+  if (a?.phase === "fly" && !place(fireSprites[fi++], a.x, a.y, 100, { flip: !C.FIREBALL_FLIP, filter: "hue-rotate(200deg) saturate(1.4)" })) {
     drawOrb(a.x, a.y, 30); circle(a.x, a.y, 20, RED);
   }
 
   drawCat(now);
-
-  if (now < s.reactUntil) {
-    const t = 1 - (s.reactUntil - now) / 1400;
-    place(thumbs, 130, C.H - 220, 170 * (0.8 + 0.2 * Math.min(1, t * 6)), { rot: Math.sin(now / 90) * 0.08 });
-  }
 
   // ----- front layer -----
   ctx = front;
   if (now < s.catShieldUntil) {
     ctx.strokeStyle = `rgba(47,125,225,${0.6 + 0.3 * Math.sin(now / 120)})`; ctx.lineWidth = 5;
     ctx.fillStyle = "rgba(47,125,225,0.12)";
-    ctx.beginPath(); ctx.arc(cat.x, cat.y, 160 * cat.scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cat.x, cat.y, 100 * cat.scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
-  if (s.attack?.phase === "telegraph") label("!", cat.x, cat.y - 150 * cat.scale, 84, RED);
+  if (s.attack?.phase === "telegraph") label("!", cat.x, cat.y - 95 * cat.scale, 84, RED);
 
   for (const p of fx.particles) { ctx.globalAlpha = p.life / p.max; circle(p.x, p.y, 5, p.color); }
   for (const p of fx.popups) {
@@ -288,12 +353,11 @@ export function draw(pts, now) {
   for (const c of fx.comics) {
     const img = COMIC[c.name]; if (!img?.naturalWidth) continue;
     const t = 1 - c.life / c.max, sc = t < 0.25 ? 0.4 + (t / 0.25) * 0.8 : 1.2 - (t - 0.25) * 0.2;
-    const w = 220 * sc, h = (w * img.naturalHeight) / img.naturalWidth;
+    const w = C.COMIC_WIDTH * sc, h = (w * img.naturalHeight) / img.naturalWidth;
     ctx.globalAlpha = Math.min(1, c.life / (c.max * 0.25));
     ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot); ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
   }
   ctx.globalAlpha = 1;
-  if (now < s.reactUntil) label("NICE", 130, C.H - 320, 36, INK);
 
   if (s.laser) {
     ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now / 90);
@@ -301,14 +365,51 @@ export function draw(pts, now) {
     ctx.globalAlpha = 1;
   }
 
+  // damage trail follows the real health after a short delay
+  if (cat.health > trail) trail = cat.health;
+  else if (now > cat.hitUntil + 150) trail += (Math.max(cat.health, 0) - trail) * Math.min(1, dt * 3);
+
   if (now < s.hurtUntil) { ctx.fillStyle = "rgba(229,72,77,0.18)"; ctx.fillRect(0, 0, C.W, C.H); }
-  drawHud();
+
+  // low-health warning: pulsing red edges at 1 heart
+  if ((s.mode === "play" || s.mode === "intro") && s.playerHealth === 1) {
+    const k = 0.18 + 0.14 * Math.sin(now / 230);
+    const g = ctx.createRadialGradient(C.W / 2, C.H / 2, C.H * 0.45, C.W / 2, C.H / 2, C.W * 0.62);
+    g.addColorStop(0, "rgba(229,72,77,0)"); g.addColorStop(1, `rgba(229,72,77,${k * 2})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, C.W, C.H);
+  }
+
+  drawHud(now);
+
+  // phase announcement
+  const b = s.banner;
+  if (b && now < b.until) {
+    const p = (now - b.t0) / (b.until - b.t0);
+    const al = p < 0.12 ? p / 0.12 : p > 0.75 ? (1 - p) / 0.25 : 1, sc = 1 + 0.35 * Math.max(0, 1 - p / 0.12);
+    if (b.flash) { ctx.fillStyle = `rgba(229,72,77,${0.14 * al})`; ctx.fillRect(0, 0, C.W, C.H); }
+    ctx.save(); ctx.globalAlpha = al; ctx.translate(C.W / 2, 300); ctx.scale(sc, sc);
+    label(b.title, 0, 0, 88, b.color); txt(b.sub, 0, 46, 26, GREY, 600, "center");
+    ctx.restore();
+  }
+
+  // 3-2-1-FIGHT
+  if (s.mode === "intro") {
+    const step = Math.min(3, Math.floor(((now - s.introAt) / C.INTRO_MS) * 4));
+    const t = (((now - s.introAt) / C.INTRO_MS) * 4) % 1;
+    ctx.save(); ctx.translate(C.W / 2, 330); ctx.scale(1 + 0.4 * Math.max(0, 1 - t / 0.25), 1 + 0.4 * Math.max(0, 1 - t / 0.25));
+    label(["3", "2", "1", "FIGHT!"][step], 0, 0, step === 3 ? 120 : 160, step === 3 ? RED : INK);
+    ctx.restore();
+  }
 
   if (s.mode === "over") {
     ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.fillRect(0, 0, C.W, C.H);
     label(s.result === "win" ? "The cat is restored" : "The cat got you", C.W / 2, 170, 64, INK);
+    if (s.result === "win") {
+      txt(`Time  ${fmt(s.roundMs)}`, C.W / 2, 225, 26, INK, 700, "center");
+      txt(s.newBest ? "New best!" : s.bestMs ? `Best  ${fmt(s.bestMs)}` : "", C.W / 2, 258, 20, s.newBest ? "#2fa84f" : GREY, 600, "center");
+    }
     ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now / 250);
-    txt("Click or press any key to play again", C.W / 2, 215, 22, GREY, 600, "center");
+    txt("Click or press any key to play again", C.W / 2, 310, 22, GREY, 600, "center");
     ctx.globalAlpha = 1;
   }
   flushSprites();
@@ -317,7 +418,7 @@ export function draw(pts, now) {
 // ---------- Screens ----------
 export function drawTitle(now, cta) {
   stage.style.transform = "";
-  front.clearRect(0, 0, C.W, C.H);
+  begin(front);
   clearBack();
   ctx = front;
   txt("Restore the Cat", C.W / 2, 150, 84, INK, 800, "center");
@@ -339,7 +440,7 @@ export function drawTitle(now, cta) {
 
 export function drawMessage(str) {
   stage.style.transform = "";
-  front.clearRect(0, 0, C.W, C.H);
+  begin(front);
   clearBack();
   ctx = front;
   txt(str, C.W / 2, C.H / 2, 28, INK, 600, "center");

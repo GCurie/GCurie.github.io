@@ -23,9 +23,9 @@ export async function initPose() {
   await video.play();
 }
 
-// Returns mirrored pixel coordinates for each of the 33 landmarks, or null if nobody is seen.
+// Returns mirrored pixel coordinates (plus visibility v, 0 to 1) for each of the 33 landmarks, or null if nobody is seen.
 export function detect(now) {
   const r = landmarker.detectForVideo(video, now);
   if (!r.landmarks.length) return null;
-  return r.landmarks[0].map((p) => ({ x: (1 - p.x) * C.W, y: p.y * C.H }));
+  return r.landmarks[0].map((p) => ({ x: (1 - p.x) * C.W, y: p.y * C.H, v: p.visibility ?? 1 }));
 }

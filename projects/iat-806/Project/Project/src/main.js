@@ -12,6 +12,7 @@ import { draw, drawMessage, drawTitle } from "./render.js";
 window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "d") s.debug = !s.debug; });
 
 const CONFETTI = ["#ffd23f", "#ff6b9d", "#4cc9f0", "#8ce99a"];
+const BEST_KEY = "restoreTheCat.bestMs";
 const waitForInput = () => new Promise((res) => {
   window.addEventListener("click", res, { once: true });
   window.addEventListener("keydown", res, { once: true });
@@ -19,26 +20,54 @@ const waitForInput = () => new Promise((res) => {
 
 function endRound(result, now) {
   s.mode = "over"; s.result = result; s.overAt = now; s.musicOn = false;
-  s.attack = null; s.laser = null; s.projectiles = []; s.rings = [];
-  if (result === "win") { s.wins++; playFor("win2", 3000); } // first 3 seconds only
-  else play("telegraph");                                    // you lost all 3 hearts
+  s.attack = null; s.laser = null; s.projectiles = []; s.rings = []; s.banner = null;
+  if (result === "win") {
+    s.wins++;
+    playFor("win2", 3000); // first 3 seconds only
+    s.newBest = !s.bestMs || s.roundMs < s.bestMs;
+    if (s.newBest) {
+      s.bestMs = Math.round(s.roundMs);
+      try { localStorage.setItem(BEST_KEY, String(s.bestMs)); } catch {}
+    }
+  } else {
+    play("telegraph"); // you lost all 3 hearts
+  }
 }
 
+// Starts a round with the 3-2-1-FIGHT countdown
 function restartRound(now) {
   stopMusic();
-  s.mode = "play"; s.result = null; s.phase = 1; s.laser = null; s.attack = null;
+  s.mode = "intro"; s.introAt = now; s.result = null; s.phase = 1; s.laser = null; s.attack = null; s.banner = null;
+  s.roundMs = 0; s.newBest = false;
   cat.health = 100; s.playerHealth = 3; s.projectiles = []; s.rings = [];
-  s.distractedUntil = 0; s.nextAttackAt = now + 5000;
+  s.distractedUntil = 0; s.nextAttackAt = now + C.INTRO_MS + 4000;
   resetCatFight(now);
+}
+
+// Calibration: head, hands and feet must all be inside the frame
+function updateCalibration(pts, now) {
+  const ok = (p, v = 0.5, m = 10) => p && p.v > v && p.x > m && p.x < C.W - m && p.y > m && p.y < C.H - m;
+  const c = s.cal;
+  c.head = !!pts && ok(pts[0]);
+  c.hands = !!pts && ok(pts[15], 0.3) && ok(pts[16], 0.3);
+  c.feet = !!pts && ok(pts[27]) && ok(pts[28]);
+  if (c.head && c.hands && c.feet) {
+    s.calOkSince ??= now;
+    c.progress = Math.min(1, (now - s.calOkSince) / C.CAL_HOLD_MS);
+  } else {
+    s.calOkSince = null; c.progress = 0;
+  }
+  if (c.progress >= 1 || s.skipCal) { s.skipCal = false; restartRound(now); }
 }
 
 async function start() {
   await Promise.all([
     document.fonts.load("500 20px Inter"), document.fonts.load("700 20px Inter"), document.fonts.load("800 20px Inter"),
   ]).catch(() => {});
+  try { s.bestMs = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {}
 
   // Title screen (silent: browsers only allow sound after a click)
-  let timer = setInterval(() => drawTitle(performance.now(), "Click or press any key to start"), 33);
+  const timer = setInterval(() => drawTitle(performance.now(), "Click or press any key to start"), 33);
   await waitForInput();
   clearInterval(timer);
   initSounds();
@@ -52,26 +81,39 @@ async function start() {
     drawMessage("Startup error: " + e.message + " (see console, F12)");
     return;
   }
+  s.mode = "calibrate"; // soundtrack keeps playing until you are in position
 
-  // Ready screen: soundtrack keeps playing until the player begins
-  timer = setInterval(() => drawTitle(performance.now(), "Camera ready. Click or press any key to begin"), 33);
-  await waitForInput();
-  clearInterval(timer);
-  stopMusic();
-  restartRound(performance.now());
-
-  const again = () => { const n = performance.now(); if (s.mode === "over" && n - s.overAt > 1500) restartRound(n); };
-  window.addEventListener("click", again);
-  window.addEventListener("keydown", again);
+  const onInput = () => {
+    const n = performance.now();
+    if (s.mode === "calibrate") s.skipCal = true;
+    else if (s.mode === "over" && n - s.overAt > 1500) restartRound(n);
+  };
+  window.addEventListener("click", onInput);
+  window.addEventListener("keydown", onInput);
 
   function loop() {
     const now = performance.now();
-    const dt = Math.max((now - s.prevT) / 1000, 0.001);
+    const rawDt = Math.max((now - s.prevT) / 1000, 0.001);
     s.prevT = now;
+    const dt = now < s.slowUntil ? rawDt * C.SLOWMO_SCALE : rawDt; // slow motion for the world only
 
     const pts = detect(now);
 
-    if (s.mode === "play") {
+    if (s.mode === "calibrate") {
+      s.player = pts ? { x: (pts[23].x + pts[24].x) / 2, y: (pts[23].y + pts[24].y) / 2 } : null;
+      updateCalibration(pts, now);
+      draw(pts, now);
+      requestAnimationFrame(loop);
+      return;
+    }
+
+    // hit-stop: freeze the world for a moment
+    if (now < s.freezeUntil) { draw(pts, now); requestAnimationFrame(loop); return; }
+
+    if (s.mode === "intro") {
+      if (now - s.introAt > C.INTRO_MS) { s.mode = "play"; s.nextAttackAt = now + 4000; resetCatFight(now); }
+    } else if (s.mode === "play") {
+      s.roundMs += rawDt * 1000;
       if (cat.health <= 0) endRound("win", now);
       else if (s.playerHealth <= 0) endRound("lose", now);
     } else {
@@ -87,7 +129,7 @@ async function start() {
 
     if (pts) {
       s.player = { x: (pts[23].x + pts[24].x) / 2, y: (pts[23].y + pts[24].y) / 2 };
-      updateSpells(pts, now, dt, active);
+      updateSpells(pts, now, rawDt, active);
       updateMoves(pts, now, active);
       updateAttack(pts, now, dt, active);
     } else {
@@ -95,7 +137,7 @@ async function start() {
       s.prevExt = null;
       s.prevPts = null;
       s.danceSince = null;
-      pauseAttacks(dt);
+      pauseAttacks(rawDt);
       resetMoves();
     }
 

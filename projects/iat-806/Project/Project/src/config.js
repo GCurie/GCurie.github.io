@@ -29,11 +29,11 @@ export const DISTRACT_MS = 4000;      // also how long the disco music plays
 
 // Cat: stays on the right, moves up and down
 export const CAT_X = W - 200;
-export const CAT_Y_RANGE = [170, H - 150];
-export const CAT_SPEED = 170;
-export const CAT_RETARGET_MS = 2200;
+export const CAT_Y_RANGE = [100, H - 140];   // big vertical distance to travel
+export const CAT_SPEED_RANGE = [140, 420];   // random speed for every move
+export const CAT_RETARGET_MS = [500, 1800]; // random time before it changes its mind
 // Drawn width of each cat image in pixels, and whether to mirror it (true if it faces right)
-export const CAT_SPRITE_WIDTH = { normal: 260, attack: 260, spinning: 260, hurt: 260, shield: 280, celebrate: 320 };
+export const CAT_SPRITE_WIDTH = { normal: 160, attack: 160, spinning: 160, hurt: 160, shield: 175, celebrate: 200 };
 export const CAT_SPRITE_FLIP  = { normal: false, attack: true, spinning: false, hurt: false, shield: false, celebrate: false };
 
 // Disco ball
@@ -72,3 +72,12 @@ export const LASER_COOLDOWN_MS = 7000;// quiet time after you dance the laser aw
 
 // Face: eyes and nose are tracked too; set true to draw them
 export const FACE_EYES_NOSE = false;
+
+export const COMIC_WIDTH = 130;       // size of the BOOM / POW stickers
+
+// Game feel
+export const HITSTOP_MS = 60;         // tiny freeze when a hit lands
+export const SLOWMO_MS = 700;         // slow motion when a new phase starts
+export const SLOWMO_SCALE = 0.35;
+export const INTRO_MS = 3200;         // 3-2-1-FIGHT countdown
+export const CAL_HOLD_MS = 1500;      // hold still this long in the calibration screen
