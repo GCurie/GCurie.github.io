@@ -11,7 +11,7 @@ const FILES = {
   block: "sounds/block.mp3",         // you defend (block, duck or dodge)
   telegraph: "sounds/telegraph.mp3", // you lose all 3 hearts
   win2: "sounds/win2.mp3",           // you win (first 3 seconds only)
-  fish: "sounds/fish.mp3",           // optional: rare fish rain
+  fish: "sounds/bubbles.mp3",        // rare fish rain (faded out after 6 seconds)
   endofgame: "sounds/endofgame.mp3", // soundtrack: title screen and results screen
 };
 const audio = {};
@@ -53,6 +53,15 @@ export function startMusic() {
   music.loop = true;
   music.volume = C.VOLUME * 0.6;
   music.currentTime = 0;
+  music.playbackRate = 1;
   music.play().catch(() => {});
+}
+// Quiet music bed while fighting. Gets a little faster and louder as the cat gets crazier (phase 1 to 3).
+export function fightMusic(phase = 1) {
+  if (!music || C.FIGHT_MUSIC_VOLUME <= 0) return;
+  music.loop = true;
+  music.volume = Math.min(1, C.VOLUME * C.FIGHT_MUSIC_VOLUME * [1, 1.3, 1.6][phase - 1]);
+  music.playbackRate = [1, 1.06, 1.12][phase - 1];
+  if (music.paused) music.play().catch(() => {});
 }
 export function stopMusic() { if (music) music.pause(); }

@@ -4,6 +4,7 @@ import { play } from "./sounds.js";
 import { popup, burst, shake, comic } from "./fx.js";
 import { discover } from "./spells.js";
 import { trigger } from "./glitch.js";
+import { fightMusic } from "./sounds.js";
 
 const rand = (r) => r[0] + Math.random() * (r[1] - r[0]);
 const phaseOf = (h) => (h > C.PHASE2_HP ? 1 : h > C.PHASE3_HP ? 2 : 3);
@@ -37,6 +38,7 @@ export function updateCat(now, dt) {
       };
       s.slowUntil = now + C.SLOWMO_MS;
       s.phaseAt = now;
+      fightMusic(ph);
       if (ph === 3) s.p3Ms = s.roundMs;
       shake(now, 14, 450);
       burst(cat.x, cat.y, "#e5484d", 30);

@@ -351,11 +351,10 @@ function drawResultsPanels() {
     txt("YOUR STATS", LX + 22, 382, 13, GREY, 700);
     txt(p.name, LX + 22, 414, 26, INK, 800);
     const played = p.wins + p.losses;
-    [["Wins / losses", `${p.wins} / ${p.losses}`], ["Win rate", played ? Math.round((100 * p.wins) / played) + "%" : "-"],
-     ["Best time", p.bestMs ? fmt(p.bestMs) : "-"], ["Win streak", `${p.streak}  (best ${p.bestStreak})`],
+    [["Wins / losses", `${p.wins} / ${p.losses}`], ["Best time", p.bestMs ? fmt(p.bestMs) : "-"],
      ["Spells found", `${(p.found || []).length} / ${SPELLS.length}`]].forEach(([k, v], i) => {
-      const y = 452 + i * 26;
-      txt(k, LX + 22, y, 16, GREY, 500); txt(v, LX + LW - 22, y, 16, INK, 700, "right");
+      const y = 462 + i * 40;
+      txt(k, LX + 22, y, 17, GREY, 500); txt(v, LX + LW - 22, y, 20, INK, 700, "right");
     });
   }
   panel(RX, Y, RW, H, 16);

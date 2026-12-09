@@ -1,7 +1,7 @@
 // Spell "world effects", the game slowly falling apart (phases 2 and 3), and the rare fish rain.
 import * as C from "./config.js";
 import { s, cat } from "./state.js";
-import { play } from "./sounds.js";
+import { playFor } from "./sounds.js";
 import { popup } from "./fx.js";
 
 const NEVER = -1e9;
@@ -54,7 +54,7 @@ export function startFishRain(now) {
     fish.push({ x: rand(0, C.W), y: -60 - Math.random() * 900, vy: rand(260, 520), size: rand(56, 96), ph: Math.random() * 6.28 });
   }
   popup("IT'S RAINING FISH!", C.W / 2, s.mode === "finish" ? 440 : 260, "#2f7de1", 46);
-  play("fish");
+  playFor("fish", 6000);
   return true;
 }
 // A tiny chance on a fireball hit, at most once per round

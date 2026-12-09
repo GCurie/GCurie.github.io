@@ -105,3 +105,6 @@ export const FISH_COUNT = 44;      // how many fish fall
 
 // ---- Screen wobble (quake tilt, disco sway) ----
 export const SCREEN_WOBBLE = 0.3;  // 0 = never tilt/sway the screen, 1 = full strength
+
+// ---- Fight music ----
+export const FIGHT_MUSIC_VOLUME = 0.25;  // soundtrack volume during fights, as a fraction of VOLUME. 0 = silent fights.

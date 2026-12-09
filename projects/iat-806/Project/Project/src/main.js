@@ -8,7 +8,7 @@ import { updateCat, updateAttack, pauseAttacks, resetCatFight } from "./cat.js";
 import { updateProjectiles, updateRings } from "./projectiles.js";
 import { updateFx, burst } from "./fx.js";
 import { updateGlitch, updateFish, resetGlitch, startFishRain } from "./glitch.js";
-import { initSounds, play, playFor, startMusic, stopMusic } from "./sounds.js";
+import { initSounds, play, playFor, startMusic, stopMusic, fightMusic } from "./sounds.js";
 import { draw, drawMessage, drawTitle, drawStory } from "./render.js";
 import { STORY } from "./story.js";
 
@@ -125,7 +125,7 @@ function startFinish(now) {
 
 // Starts a round with the 3-2-1-FIGHT countdown
 function restartRound(now) {
-  stopMusic();
+  if (C.FIGHT_MUSIC_VOLUME > 0) fightMusic(1); else stopMusic();
   s.mode = "intro"; s.introAt = now; s.result = null; s.phase = 1; s.laser = null; s.attack = null; s.banner = null;
   s.roundMs = 0; s.newBest = false;
   cat.health = 100; cat.staggerUntil = 0; s.playerHealth = 3;
