@@ -272,11 +272,10 @@ function drawHud(now) {
   ];
   panel(32, C.H - 62, 1216, 48);
   const cell = 1216 / 6;
-  GUIDE.forEach(([name, how], i) => {
+  GUIDE.forEach(([name], i) => {
     const x = 32 + i * cell, p = Math.max(0, Math.min(1, prog[i])), cd = i < 4;
     if (i) { ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x, C.H - 54, 1, 32); }
-    txt(name, x + 18, C.H - 43, 14, INK, 700);
-    txt(how, x + 18, C.H - 28, 12, GREY, 500);
+    txt(name, x + 18, C.H - 35, 14, INK, 700);
     ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x + 18, C.H - 22, cell - 36, 3);
     ctx.fillStyle = cd ? (p >= 1 ? "#2fa84f" : "#9a9a9a") : BLUE;
     ctx.fillRect(x + 18, C.H - 22, (cell - 36) * p, 3);
@@ -288,30 +287,32 @@ function drawHud(now) {
   }
 }
 
-// Stats card + top-5 leaderboard on the results screen
+// Stats card + top-5 leaderboard on the results screen (the pair is centred on the screen)
 function drawResultsPanels() {
   const p = current();
-  panel(150, 350, 370, 232, 16);
+  const LW = 330, RW = 350, GAP = 20, Y = 350, H = 232;
+  const LX = (C.W - (LW + GAP + RW)) / 2, RX = LX + LW + GAP;
+  panel(LX, Y, LW, H, 16);
   if (p) {
-    txt("YOUR STATS", 174, 382, 13, GREY, 700);
-    txt(p.name, 174, 414, 26, INK, 800);
+    txt("YOUR STATS", LX + 22, 382, 13, GREY, 700);
+    txt(p.name, LX + 22, 414, 26, INK, 800);
     const played = p.wins + p.losses;
     [["Wins / losses", `${p.wins} / ${p.losses}`], ["Win rate", played ? Math.round((100 * p.wins) / played) + "%" : "-"],
      ["Best time", p.bestMs ? fmt(p.bestMs) : "-"], ["Win streak", `${p.streak}  (best ${p.bestStreak})`],
      ["Flawless wins", String(p.flawless)]].forEach(([k, v], i) => {
       const y = 452 + i * 26;
-      txt(k, 174, y, 16, GREY, 500); txt(v, 496, y, 16, INK, 700, "right");
+      txt(k, LX + 22, y, 16, GREY, 500); txt(v, LX + LW - 22, y, 16, INK, 700, "right");
     });
   }
-  panel(550, 350, 390, 232, 16);
-  txt("LEADERBOARD  \u00b7  BEST TIME", 574, 382, 13, GREY, 700);
+  panel(RX, Y, RW, H, 16);
+  txt("LEADERBOARD  \u00b7  BEST TIME", RX + 22, 382, 13, GREY, 700);
   leaderboard(5).forEach((q, i) => {
     const y = 416 + i * 30, me = p && q.name === p.name;
-    if (me) { ctx.fillStyle = "rgba(47,125,225,0.12)"; ctx.beginPath(); ctx.roundRect(562, y - 20, 366, 28, 8); ctx.fill(); }
-    txt(String(i + 1), 574, y, 17, GREY, 700);
-    txt(q.name, 604, y, 17, INK, me ? 800 : 600);
-    txt(`${q.wins}-${q.losses}`, 810, y, 14, GREY, 500, "right");
-    txt(q.bestMs ? fmt(q.bestMs) : "-", 918, y, 17, INK, 700, "right");
+    if (me) { ctx.fillStyle = "rgba(47,125,225,0.12)"; ctx.beginPath(); ctx.roundRect(RX + 12, y - 20, RW - 24, 28, 8); ctx.fill(); }
+    txt(String(i + 1), RX + 22, y, 17, GREY, 700);
+    txt(q.name, RX + 52, y, 17, INK, me ? 800 : 600);
+    txt(`${q.wins}-${q.losses}`, RX + RW - 90, y, 14, GREY, 500, "right");
+    txt(q.bestMs ? fmt(q.bestMs) : "-", RX + RW - 22, y, 17, INK, 700, "right");
   });
   txt("\u2190 \u2192 switch player     N new player     Enter play again", C.W / 2, 618, 15, GREY, 500, "center");
 }
@@ -438,7 +439,6 @@ export function draw(pts, now) {
     ctx.beginPath(); ctx.arc(cat.x, cat.y, 100 * cat.scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   if (s.attack?.phase === "telegraph") label("!", cat.x, cat.y - 95 * cat.scale, 84, RED);
-  if (cat.health > 0 && now < cat.staggerUntil) label("STAGGERED: HIT IT!", cat.x, cat.y - 100 * cat.scale, 26, BLUE);
 
   for (const p of fx.particles) { ctx.globalAlpha = p.life / p.max; circle(p.x, p.y, 5, p.color); }
   for (const p of fx.popups) {
@@ -531,11 +531,10 @@ export function drawTitle(now, cta) {
   ctx = front;
   txt("Restore the Cat", C.W / 2, 150, 84, INK, 800, "center");
   txt("Cast spells with your body to tame the angry cat.", C.W / 2, 200, 24, GREY, 500, "center");
-  GUIDE.forEach(([name, how], i) => {
-    const x = 120 + (i % 2) * 340, y = 280 + Math.floor(i / 2) * 84;
-    ctx.fillStyle = INK; ctx.fillRect(x, y - 24, 4, 52);
-    txt(name, x + 18, y, 24, INK, 700);
-    txt(how, x + 18, y + 26, 17, GREY, 500);
+  GUIDE.forEach(([name], i) => {
+    const x = 120 + (i % 2) * 340, y = 290 + Math.floor(i / 2) * 64;
+    ctx.fillStyle = INK; ctx.fillRect(x, y - 24, 4, 36);
+    txt(name, x + 18, y + 2, 24, INK, 700);
   });
   const pl = current();
   panel(120, 500, 700, 76, 14);

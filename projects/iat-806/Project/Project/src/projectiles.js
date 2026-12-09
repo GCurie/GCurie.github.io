@@ -60,7 +60,7 @@ export function updateRings(now, dt) {
       s.nextAttackAt = Math.max(s.nextAttackAt, cat.staggerUntil + 1000);
       play("block");
       burst(cat.x, cat.y, "#4cc9f0", 30);
-      popup(shielded ? "SHIELD BROKEN" : "STAGGERED", cat.x - 120, cat.y - 100, "#111", 34);
+      if (shielded) popup("SHIELD BROKEN", cat.x - 120, cat.y - 100, "#111", 34);
       shake(now, 6, 150);
     }
   }
