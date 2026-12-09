@@ -325,11 +325,12 @@ function drawHud(now) {
   ];
   panel(32, C.H - 62, 1216, 48);
   const cell = 1216 / 6;
-  GUIDE.forEach(([name0], i) => {
+  GUIDE.forEach(([name0, how], i) => {
     const name = knows(SPELLS[i]) ? glitchName(name0, i, now) : "???";
     const x = 32 + i * cell, p = Math.max(0, Math.min(1, prog[i])), cd = i < 4;
     if (i) { ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x, C.H - 54, 1, 32); }
-    txt(name, x + 18, C.H - 35, 14, name === "???" ? GREY : INK, 700);
+    txt(name, x + 18, C.H - 43, 14, name === "???" ? GREY : INK, 700);
+    txt(how, x + 18, C.H - 28, 12, GREY, 500); // hint (stays visible; the name is revealed on first use)
     ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(x + 18, C.H - 22, cell - 36, 3);
     ctx.fillStyle = cd ? (p >= 1 ? "#2fa84f" : "#9a9a9a") : BLUE;
     ctx.fillRect(x + 18, C.H - 22, (cell - 36) * p, 3);
@@ -632,11 +633,12 @@ export function drawTitle(now, cta) {
   txt("Restore the Cat", C.W / 2, 150, 84, INK, 800, "center");
   txt("Cast spells with your body to tame the angry cat.", C.W / 2, 200, 24, GREY, 500, "center");
   txt("Your body knows magic. Move around and discover your spells as you play!", 120, 248, 19, INK, 600);
-  GUIDE.forEach(([name0], i) => {
+  GUIDE.forEach(([name0, how], i) => {
     const name = knows(SPELLS[i]) ? name0 : "???";
-    const x = 120 + (i % 2) * 340, y = 290 + Math.floor(i / 2) * 64;
-    ctx.fillStyle = name === "???" ? "#c9c5bc" : INK; ctx.fillRect(x, y - 24, 4, 36);
-    txt(name, x + 18, y + 2, 24, name === "???" ? GREY : INK, 700);
+    const x = 120 + (i % 2) * 340, y = 290 + Math.floor(i / 2) * 80;
+    ctx.fillStyle = name === "???" ? "#c9c5bc" : INK; ctx.fillRect(x, y - 24, 4, 52);
+    txt(name, x + 18, y, 24, name === "???" ? GREY : INK, 700);
+    txt(how, x + 18, y + 26, 17, GREY, 500);
   });
   const pl = current();
   panel(120, 500, 700, 76, 14);
